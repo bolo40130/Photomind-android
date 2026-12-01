@@ -71,7 +71,8 @@ function Home({navigate, photoCount, photos, scanning, scannedCount, error, perm
           <Text style={styles.scanButtonText}>{scanning?"停止扫描":"开始扫描"}</Text>{scanning?<Text style={styles.scanButtonText}>×</Text>:<ArrowUpRight size={16} color={c.brand}/>}
         </Pressable>
       </View>
-      {scanning?<View style={styles.progressTrack}><View style={[styles.progressFill,{width:`${photoCount&&photoCount>0?Math.min(scannedCount/photoCount,1)*100:0}%`} ]}/></View>:null}\n      <View style={styles.heroOrbOne}/><View style={styles.heroOrbTwo}/>
+      {scanning?<View style={styles.progressTrack}><View style={[styles.progressFill,{width:`${photoCount&&photoCount>0?Math.min(scannedCount/photoCount,1)*100:0}%`} ]}/></View>:null}
+      <View style={styles.heroOrbOne}/><View style={styles.heroOrbTwo}/>
     </LinearGradient>
     <View style={styles.sectionHeading}>
       <Text style={styles.sectionTitle}>相册概览</Text>
@@ -88,8 +89,10 @@ function Home({navigate, photoCount, photos, scanning, scannedCount, error, perm
     <ActionCard icon={<Copy size={21} color={c.brand}/>} title="重复照片" desc="找出内容完全相同的照片" count="待扫描" color={c.brandSoft} onPress={()=>navigate("重复照片")}/>
     <ActionCard icon={<Sparkles size={21} color="#9B6BCE"/>} title="相似照片" desc="发现相似构图与连拍照片" count="待扫描" color="#F1E8FC" onPress={()=>navigate("相似照片")}/>
     <ActionCard icon={<Layers3 size={21} color={c.mintInk}/>} title="连拍照片" desc="把短时间内拍摄的照片归为一组" count="待扫描" color={c.mint} onPress={()=>navigate("相似照片")}/>
-    <View style={styles.privacyNote}><ShieldCheck size={17} color={c.mintInk}/><Text style={styles.privacyText}>照片分析在设备本地进行。PhotoMind 不会自动删除任何照片。</Text></View>\n    {permission==="limited"?<Text style={styles.permissionNote}>当前为部分照片访问权限，扫描结果仅包含你授权的照片。可在系统设置中扩大访问范围。</Text>:null}
-    {error?<Text style={styles.errorNote}>{error}</Text>:null}\n    {photos.length>0?<><View style={styles.sectionHeading}><Text style={styles.sectionTitle}>最近照片</Text><Text style={styles.sectionHint}>本机相册预览</Text></View><View style={styles.photoGrid}>{photos.slice(0,6).map(p=><Image key={p.id} source={{uri:p.uri}} style={styles.photoThumb}/>)}</View></>:<Text style={styles.demoNote}>授权后将在这里显示真实相册内容。</Text>}
+    <View style={styles.privacyNote}><ShieldCheck size={17} color={c.mintInk}/><Text style={styles.privacyText}>照片分析在设备本地进行。PhotoMind 不会自动删除任何照片。</Text></View>
+    {permission==="limited"?<Text style={styles.permissionNote}>当前为部分照片访问权限，扫描结果仅包含你授权的照片。可在系统设置中扩大访问范围。</Text>:null}
+    {error?<Text style={styles.errorNote}>{error}</Text>:null}
+    {photos.length>0?<><View style={styles.sectionHeading}><Text style={styles.sectionTitle}>最近照片</Text><Text style={styles.sectionHint}>本机相册预览</Text></View><View style={styles.photoGrid}>{photos.slice(0,6).map(p=><Image key={p.id} source={{uri:p.uri}} style={styles.photoThumb}/>)}</View></>:<Text style={styles.demoNote}>授权后将在这里显示真实相册内容。</Text>}
   </ScrollView>;
 }
 
@@ -168,7 +171,10 @@ const styles=StyleSheet.create({
   heroTime:{fontSize:14,color:"#FFFFFF",fontWeight:"700",marginTop:4},
   scanButton:{backgroundColor:"#FFFFFF",borderRadius:14,paddingHorizontal:14,paddingVertical:11,flexDirection:"row",alignItems:"center",gap:6},
   scanButtonText:{fontSize:12,fontWeight:"800",color:c.brand},
-  progressTrack:{height:4,backgroundColor:"rgba(255,255,255,.25)",borderRadius:5,marginTop:16,overflow:"hidden"},\n  progressFill:{height:4,backgroundColor:"#FFFFFF",borderRadius:5},\n  permissionNote:{fontSize:11,color:c.secondary,lineHeight:17,marginTop:10,paddingHorizontal:3},\n  heroOrbOne:{position:"absolute",width:150,height:150,borderRadius:100,borderWidth:1,borderColor:"rgba(255,255,255,.12)",right:-55,top:40},
+  progressTrack:{height:4,backgroundColor:"rgba(255,255,255,.25)",borderRadius:5,marginTop:16,overflow:"hidden"},
+  progressFill:{height:4,backgroundColor:"#FFFFFF",borderRadius:5},
+  permissionNote:{fontSize:11,color:c.secondary,lineHeight:17,marginTop:10,paddingHorizontal:3},
+  heroOrbOne:{position:"absolute",width:150,height:150,borderRadius:100,borderWidth:1,borderColor:"rgba(255,255,255,.12)",right:-55,top:40},
   heroOrbTwo:{position:"absolute",width:95,height:95,borderRadius:60,backgroundColor:"rgba(255,255,255,.06)",right:18,top:82},
   sectionHeading:{flexDirection:"row",justifyContent:"space-between",alignItems:"center",marginBottom:13},
   sectionTitle:{fontSize:17,fontWeight:"800",color:c.ink},
