@@ -1,0 +1,45 @@
+# PhotoMind — Initial Architecture
+
+## Proposed layers
+
+- **Presentation:** React Native screens, navigation, reusable components, Chinese-first strings.
+- **Media access:** Android media-library adapter; permission and deletion behavior isolated behind an interface.
+- **Indexing:** incremental scan coordinator; persist media IDs, dimensions, timestamps, size, and derived hashes.
+- **Detection:** exact-content hashing first; perceptual similarity as a separate confidence-scored pass.
+- **Review:** groups and candidate decisions; user actions are explicit and auditable in local state.
+- **Storage:** local database for scan index and preferences; never store copies of user photos.
+
+## Detection pipeline
+
+1. Enumerate accessible image assets and metadata.
+2. Exclude unsupported / unavailable assets and report partial access.
+3. Group candidates by file size and useful metadata.
+4. Compute content hashes for exact duplicate confirmation.
+5. Generate lightweight perceptual signatures from thumbnails.
+6. Build similarity groups with conservative thresholds.
+7. Present groups for human review; do not infer deletion consent.
+
+## Performance constraints
+
+- Use thumbnails or downscaled buffers for similarity work.
+- Process in bounded batches.
+- Yield to UI and support cancellation.
+- Avoid decoding full-resolution images for every asset.
+- Persist progress and hashes to avoid rescanning unchanged media.
+- Consider charging / thermal state for long scans.
+
+## Technical validation gates
+
+Before choosing Expo managed or prebuild/bare:
+- Verify Android media permission behavior across supported Android versions.
+- Verify access to stable media identifiers and content URIs.
+- Verify recoverable deletion / trash support and user-consent flow.
+- Benchmark hashing and perceptual comparison on a large library.
+- Confirm required native modules and EAS APK build configuration.
+
+## Key risks
+
+- Android scoped-storage and partial-photo-access differences.
+- Similarity false positives.
+- OEM-specific gallery and deletion behavior.
+- Long scans affecting battery and thermal performance.
