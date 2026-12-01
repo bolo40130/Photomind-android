@@ -55,7 +55,7 @@ function ActionCard({icon,title,desc,count,color,onPress}: {icon:React.ReactNode
   </Pressable>;
 }
 
-function Home({navigate, photoCount, photos, scanning, scannedCount, error, permission, onScan}:{navigate:(tab:Tab)=>void;photoCount:number|null;photos:{id:string;uri:string;filename:string}[];scanning:boolean;scannedCount:number;error:string|null;permission:string;onScan:()=>void}) {
+function Home({navigate, photoCount, photos, scanning, scannedCount, error, permission, onScan, onCancel}:{navigate:(tab:Tab)=>void;photoCount:number|null;photos:{id:string;uri:string;filename:string}[];scanning:boolean;scannedCount:number;error:string|null;permission:string;onScan:()=>void;onCancel:()=>void}) {
   return <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
     <Header title="整理你的相册" subtitle="让珍贵回忆更清晰、更有序"/>
     <LinearGradient colors={["#5369E8","#7586F3","#9AA6FA"]} style={styles.hero}>
@@ -140,7 +140,7 @@ export default function App() {
   return <SafeAreaView style={styles.safe} edges={["top","left","right"]}>
     <StatusBar barStyle="dark-content" backgroundColor={c.background}/>
     <View style={{flex:1}}>
-      {tab==="首页"?<Home navigate={setTab} photoCount={library.totalCount} photos={library.photos} scanning={library.scanning} scannedCount={library.scannedCount} error={library.error} permission={library.permission} onScan={library.scan}/>:tab==="重复照片"?<CategoryPage similar={false}/>:tab==="相似照片"?<CategoryPage similar={true}/>:<SettingsPage/>}
+      {tab==="首页"?<Home navigate={setTab} photoCount={library.totalCount} photos={library.photos} scanning={library.scanning} scannedCount={library.scannedCount} error={library.error} permission={library.permission} onScan={library.scan} onCancel={library.cancelScan}/>:tab==="重复照片"?<CategoryPage similar={false}/>:tab==="相似照片"?<CategoryPage similar={true}/>:<SettingsPage/>}
     </View>
     <View style={styles.tabBar}>{tabs.map(t=><Pressable key={t.name} onPress={()=>setTab(t.name)} style={styles.tabItem}>
       <View style={[styles.tabIcon,tab===t.name&&styles.tabIconActive]}>{React.cloneElement(t.icon as React.ReactElement,{color:tab===t.name?c.brand:c.muted})}</View>
