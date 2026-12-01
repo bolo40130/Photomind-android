@@ -52,7 +52,9 @@ For native Android development, run `npx expo prebuild --platform android` follo
 
 ## Current development branch: local library scan
 - Added a local media-library hook that requests photo-only access and recognizes Android's limited photo access state.
-- Added a first-page local photo index (up to 60 newest images) and real thumbnail previews on the home screen.
+- Added cursor-based pagination (100 assets per page) to enumerate the accessible photo library without a single oversized media query.
+- Added incremental UI updates, scan progress counts and a user-controlled stop action.
+- The home screen displays real local thumbnail previews from the indexed in-memory scan results.
 - Permission denial and read errors are surfaced in the UI.
-- This is an early integration step: no hashing, duplicate grouping, full-library pagination, or deletion flow is implemented yet.
+- This remains an indexing milestone: content hashing, duplicate/similarity grouping, persistent SQLite indexing, and deletion are not implemented yet.
 - Automated workflow checks are intentionally deferred until the final integration/merge, as requested. Do not trigger GitHub Actions validation during intermediate development.
