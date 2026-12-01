@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import * as MediaLibrary from "expo-media-library";
+import { savePhotoBatch } from "./photoDatabase";
 
 export type LocalPhoto = {
   id: string;
@@ -52,6 +53,7 @@ export function usePhotoLibrary() {
       let cursor: string | undefined;
       let hasNextPage = true;
       let count = 0;
+      let indexWarningShown = false;
       while (hasNextPage && scanRun.current === runId) {
         const page = await MediaLibrary.getAssetsAsync({
           first: PAGE_SIZE,
@@ -71,6 +73,14 @@ export function usePhotoLibrary() {
         }));
 
         setPhotos((previous) => previous.concat(batch));
+        if (!indexWarningShown) {
+          try {
+            await savePhotoBatch(batch);
+          } catch {
+            indexWarningShown = true;
+            setError("照片已读取，但本地索引保存失败。请检查设备存储空间后重试。");
+          }
+        }
         count += batch.length;
         setScannedCount(count);
         setTotalCount(page.totalCount);
