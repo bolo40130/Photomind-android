@@ -27,7 +27,7 @@ PhotoMind is an Android-first, fully on-device photo organizer focused on findin
 ## Stack
 - React Native + Expo SDK 54 + TypeScript.
 - expo-media-library for initial media access integration.
-- expo-sqlite for the local index and scan state.
+- expo-sqlite for the local metadata index and future scan state.
 - expo-image for efficient thumbnail rendering.
 - Native Android code may be added for content hashing, optimized image signatures and Android recoverable deletion if Expo APIs do not cover the required behavior.
 
@@ -54,6 +54,7 @@ For native Android development, run `npx expo prebuild --platform android` follo
 - Added a local media-library hook that requests photo-only access and recognizes Android's limited photo access state.
 - Added cursor-based pagination (100 assets per page) to enumerate the accessible photo library without a single oversized media query.
 - Added incremental UI updates, scan progress counts and a user-controlled stop action.
+- Added a private on-device SQLite index for photo metadata, with indexes for file size/dimensions and capture time; image files themselves are never copied into the database.
 - The home screen displays real local thumbnail previews from the indexed in-memory scan results.
 - Permission denial and read errors are surfaced in the UI.
 - This remains an indexing milestone: content hashing, duplicate/similarity grouping, persistent SQLite indexing, and deletion are not implemented yet.
