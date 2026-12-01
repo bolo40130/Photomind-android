@@ -1,0 +1,44 @@
+# PhotoMind — Product Specification
+
+## Goal
+A private Android photo organizer that scans the device photo library locally, groups exact duplicates and visually similar images, and lets the user decide what to delete.
+
+## In scope for v1 (B)
+- Request only the Android photo/media permissions required by the OS version.
+- Read media metadata and thumbnails locally.
+- Detect exact duplicates. Use size and metadata as a prefilter, then a strong content hash to confirm equality.
+- Detect visually similar images with a tunable perceptual-hash / lightweight-feature pipeline.
+- Group burst-like sequences using capture timestamps and visual similarity.
+- Categorize results by date, media type, and file size.
+- Display duplicate/similarity groups with previews and side-by-side comparison.
+- Allow manual selection, clear selection counts, and a second confirmation before deletion.
+- Prefer Android's recoverable deletion/trash APIs where supported; handle permission/OS limitations transparently.
+- Show scan progress, pause/resume where practical, and estimated storage savings.
+
+## Later scope (C)
+- Blur / sharpness scoring.
+- Screenshot classification.
+- Low-resolution and exposure-quality signals.
+- Optional review suggestions, always separated from duplicate certainty and never auto-deleting.
+
+## Non-goals
+- No cloud upload or server-side image analysis.
+- No automatic deletion.
+- No account requirement.
+- No claim that perceptually similar photos are identical.
+
+## UX principles
+- Chinese-first interface, with clear terminology and optional English localization.
+- Calm, modern gallery-inspired visual design with professional scan and storage dashboards.
+- Separate categories for exact duplicates, similar photos, and burst groups.
+- Show why items were grouped and distinguish confirmed duplicates from similarity suggestions.
+- Keep original files untouched until the user confirms an OS-supported deletion action.
+
+## Acceptance criteria
+1. The app can scan a real Android photo library after permission is granted.
+2. Exact duplicate groups are reproducible and do not rely on filename alone.
+3. Similarity groups are reviewable and adjustable; false positives can be rejected.
+4. No media is removed without explicit user selection and confirmation.
+5. The app works offline after installation.
+6. Scanning is incremental and does not require loading all full-resolution images into memory.
+7. Permission denial, partial photo access, unsupported deletion, and low-storage conditions have clear UI states.
