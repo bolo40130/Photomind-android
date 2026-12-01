@@ -74,7 +74,7 @@ export function usePhotoLibrary() {
           fileSize: asset.fileSize
         }));
 
-        setPhotos((previous) => previous.concat(batch));
+        setPhotos((previous) => previous.length >= 60 ? previous : previous.concat(batch.slice(0, 60 - previous.length)));
         if (!indexWarningShown) {
           try {
             await savePhotoBatch(batch);
