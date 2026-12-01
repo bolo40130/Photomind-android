@@ -66,7 +66,7 @@ function Home({navigate, photoCount, photos, scanning, scannedCount, error, perm
       <Text style={styles.heroTitle}>你的照片，只属于你</Text>
       <Text style={styles.heroDesc}>无需上传云端，在手机本地发现重复与相似照片。</Text>
       <View style={styles.heroBottom}>
-        <View><Text style={styles.heroSmall}>上次扫描</Text><Text style={styles.heroTime}>{scanning?`正在读取 ${library.scannedCount} / ${photoCount ?? "…"} 张`:photoCount===null?"尚未扫描":`已读取 ${photoCount} 张照片`}</Text></View>
+        <View><Text style={styles.heroSmall}>上次扫描</Text><Text style={styles.heroTime}>{scanning?`正在读取 ${scannedCount} / ${photoCount ?? "…"} 张`:photoCount===null?"尚未扫描":`已读取 ${photoCount} 张照片`}</Text></View>
         <Pressable style={styles.scanButton} onPress={onScan}>
           <Text style={styles.scanButtonText}>{scanning?"扫描中…":"开始扫描"}</Text><ArrowUpRight size={16} color={c.brand}/>
         </Pressable>
