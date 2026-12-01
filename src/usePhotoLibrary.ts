@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import * as MediaLibrary from "expo-media-library";
 
 export type LocalPhoto = {
@@ -11,49 +11,80 @@ export type LocalPhoto = {
   fileSize?: number;
 };
 
+const PAGE_SIZE = 100;
+
 export function usePhotoLibrary() {
   const [permission, setPermission] = useState<"unknown" | "granted" | "limited" | "denied">("unknown");
   const [photos, setPhotos] = useState<LocalPhoto[]>([]);
   const [totalCount, setTotalCount] = useState<number | null>(null);
+  const [scannedCount, setScannedCount] = useState(0);
   const [scanning, setScanning] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const scanRun = useRef(0);
+
+  const cancelScan = useCallback(() => {
+    scanRun.current += 1;
+    setScanning(false);
+  }, []);
 
   const scan = useCallback(async () => {
+    const runId = ++scanRun.current;
     setScanning(true);
     setError(null);
+    setPhotos([]);
+    setTotalCount(null);
+    setScannedCount(0);
+
     try {
       const current = await MediaLibrary.getPermissionsAsync(false, ["photo"]);
       let response = current;
-      if (!current.granted && current.status !== "limited") {
+      if (!current.granted && current.accessPrivileges !== "limited") {
         response = await MediaLibrary.requestPermissionsAsync(false, ["photo"]);
       }
-      if (!response.granted && response.status !== "limited") {
+      if (!response.granted && response.accessPrivileges !== "limited") {
         setPermission("denied");
         setError("需要照片访问权限才能读取相册。你可以在系统设置中允许访问。");
         return;
       }
+
       setPermission(response.accessPrivileges === "limited" ? "limited" : "granted");
-      const page = await MediaLibrary.getAssetsAsync({
-        first: 60,
-        mediaType: ["photo"],
-        sortBy: [[MediaLibrary.SortBy.creationTime, false]]
-      });
-      setPhotos(page.assets.map((asset) => ({
-        id: asset.id,
-        uri: asset.uri,
-        filename: asset.filename,
-        width: asset.width,
-        height: asset.height,
-        creationTime: asset.creationTime,
-        fileSize: asset.fileSize
-      })));
-      setTotalCount(page.totalCount);
+
+      let cursor: string | undefined;
+      let hasNextPage = true;
+      let count = 0;
+      while (hasNextPage && scanRun.current === runId) {
+        const page = await MediaLibrary.getAssetsAsync({
+          first: PAGE_SIZE,
+          after: cursor,
+          mediaType: ["photo"],
+          sortBy: [[MediaLibrary.SortBy.creationTime, false]]
+        });
+
+        const batch = page.assets.map((asset) => ({
+          id: asset.id,
+          uri: asset.uri,
+          filename: asset.filename,
+          width: asset.width,
+          height: asset.height,
+          creationTime: asset.creationTime,
+          fileSize: asset.fileSize
+        }));
+
+        setPhotos((previous) => previous.concat(batch));
+        count += batch.length;
+        setScannedCount(count);
+        setTotalCount(page.totalCount);
+        cursor = page.endCursor;
+        hasNextPage = page.hasNextPage && batch.length > 0;
+      }
     } catch (e) {
-      setError(e instanceof Error ? e.message : "读取相册时出现未知错误。");
+      if (scanRun.current === runId) {
+        setError(e instanceof Error ? e.message : "读取相册时出现未知错误。");
+      }
     } finally {
-      setScanning(false);
+      if (scanRun.current === runId) setScanning(false);
     }
   }, []);
 
-  return { permission, photos, totalCount, scanning, error, scan };
+  return { permission, photos, totalCount, scannedCount, scanning, error, scan, cancelScan };
 }
