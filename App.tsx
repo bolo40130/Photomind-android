@@ -1,0 +1,217 @@
+import React, { useState } from "react";
+import {
+  View, Text, StyleSheet, ScrollView, Pressable, StatusBar,
+  Dimensions
+} from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { LinearGradient } from "expo-linear-gradient";
+import {
+  Images, Copy, Sparkles, Layers3, ScanSearch, Settings2, ChevronRight,
+  HardDrive, ShieldCheck, Clock3, CircleHelp, SlidersHorizontal, ImagePlus,
+  ArrowUpRight, CheckCircle2, ScanLine
+} from "lucide-react-native";
+import { colors as c, radius as r, spacing as s } from "./src/theme";
+
+type Tab = "首页" | "重复照片" | "相似照片" | "设置";
+const width = Dimensions.get("window").width;
+
+function Header({title, subtitle}: {title:string; subtitle:string}) {
+  return <View style={styles.header}>
+    <View>
+      <Text style={styles.eyebrow}>PHOTOMIND · 本地智能相册</Text>
+      <Text style={styles.title}>{title}</Text>
+      <Text style={styles.subtitle}>{subtitle}</Text>
+    </View>
+    <View style={styles.avatar}><Sparkles size={21} color={c.brand}/></View>
+  </View>;
+}
+
+function PhotoTile({tone, symbol, label}: {tone:string; symbol:string; label:string}) {
+  return <View style={[styles.photoTile,{backgroundColor:tone}]}>
+    <Text style={styles.photoSymbol}>{symbol}</Text>
+    <Text style={styles.photoLabel}>{label}</Text>
+  </View>;
+}
+
+function Metric({icon, value, label, tint}: {icon:React.ReactNode;value:string;label:string;tint:string}) {
+  return <View style={styles.metric}>
+    <View style={[styles.metricIcon,{backgroundColor:tint}]}>{icon}</View>
+    <Text style={styles.metricValue}>{value}</Text>
+    <Text style={styles.metricLabel}>{label}</Text>
+  </View>;
+}
+
+function ActionCard({icon,title,desc,count,color,onPress}: {icon:React.ReactNode;title:string;desc:string;count:string;color:string;onPress:()=>void}) {
+  return <Pressable onPress={onPress} style={({pressed})=>[styles.actionCard,pressed&&{opacity:.82}]}>
+    <View style={[styles.actionIcon,{backgroundColor:color}]}>{icon}</View>
+    <View style={{flex:1}}>
+      <Text style={styles.actionTitle}>{title}</Text>
+      <Text style={styles.actionDesc}>{desc}</Text>
+    </View>
+    <View style={styles.actionRight}>
+      <Text style={styles.actionCount}>{count}</Text>
+      <ChevronRight size={18} color={c.muted}/>
+    </View>
+  </Pressable>;
+}
+
+function Home({navigate}:{navigate:(tab:Tab)=>void}) {
+  return <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
+    <Header title="整理你的相册" subtitle="让珍贵回忆更清晰、更有序"/>
+    <LinearGradient colors={["#5369E8","#7586F3","#9AA6FA"]} style={styles.hero}>
+      <View style={styles.heroTop}>
+        <View style={styles.heroTag}><ShieldCheck size={13} color="#E8ECFF"/><Text style={styles.heroTagText}>完全在本机处理</Text></View>
+        <ScanLine size={22} color="#FFFFFF" opacity={0.9}/>
+      </View>
+      <Text style={styles.heroTitle}>你的照片，只属于你</Text>
+      <Text style={styles.heroDesc}>无需上传云端，在手机本地发现重复与相似照片。</Text>
+      <View style={styles.heroBottom}>
+        <View><Text style={styles.heroSmall}>上次扫描</Text><Text style={styles.heroTime}>尚未扫描</Text></View>
+        <Pressable style={styles.scanButton} onPress={()=>navigate("重复照片")}>
+          <Text style={styles.scanButtonText}>开始整理</Text><ArrowUpRight size={16} color={c.brand}/>
+        </Pressable>
+      </View>
+      <View style={styles.heroOrbOne}/><View style={styles.heroOrbTwo}/>
+    </LinearGradient>
+    <View style={styles.sectionHeading}>
+      <Text style={styles.sectionTitle}>相册概览</Text>
+      <Text style={styles.sectionHint}>扫描后更新</Text>
+    </View>
+    <View style={styles.metricsCard}>
+      <Metric icon={<Images size={19} color={c.brand}/>} value="—" label="照片数量" tint={c.brandSoft}/>
+      <View style={styles.metricDivider}/>
+      <Metric icon={<HardDrive size={19} color={c.mintInk}/>} value="—" label="占用空间" tint={c.mint}/>
+      <View style={styles.metricDivider}/>
+      <Metric icon={<Copy size={19} color={c.amberInk}/>} value="—" label="可整理项目" tint={c.amber}/>
+    </View>
+    <View style={styles.sectionHeading}><Text style={styles.sectionTitle}>智能整理</Text><Text style={styles.sectionHint}>安全 · 手动确认</Text></View>
+    <ActionCard icon={<Copy size={21} color={c.brand}/>} title="重复照片" desc="找出内容完全相同的照片" count="待扫描" color={c.brandSoft} onPress={()=>navigate("重复照片")}/>
+    <ActionCard icon={<Sparkles size={21} color="#9B6BCE"/>} title="相似照片" desc="发现相似构图与连拍照片" count="待扫描" color="#F1E8FC" onPress={()=>navigate("相似照片")}/>
+    <ActionCard icon={<Layers3 size={21} color={c.mintInk}/>} title="连拍照片" desc="把短时间内拍摄的照片归为一组" count="待扫描" color={c.mint} onPress={()=>navigate("相似照片")}/>
+    <View style={styles.privacyNote}><ShieldCheck size={17} color={c.mintInk}/><Text style={styles.privacyText}>照片分析在设备本地进行。PhotoMind 不会自动删除任何照片。</Text></View>
+    <Text style={styles.demoNote}>当前为界面原型，统计数据将在接入真实相册后显示。</Text>
+  </ScrollView>;
+}
+
+function CategoryPage({similar}:{similar:boolean}) {
+  return <ScrollView contentContainerStyle={styles.content}>
+    <Header title={similar?"相似照片":"重复照片"} subtitle={similar?"挑选最满意的一张，整理相似与连拍照片":"确认完全重复的照片，安全释放空间"}/>
+    <View style={styles.emptyPanel}>
+      <View style={styles.emptyArt}><ScanSearch size={42} color={c.brand}/><View style={styles.emptySpark}><Sparkles size={17} color="#A37AD0"/></View></View>
+      <Text style={styles.emptyTitle}>还没有扫描结果</Text>
+      <Text style={styles.emptyDesc}>授权访问照片后，PhotoMind 会在本机分析图片，并把识别结果分组展示在这里。</Text>
+      <View style={styles.steps}>
+        <View style={styles.step}><View style={styles.stepNumber}><Text style={styles.stepNumberText}>1</Text></View><Text style={styles.stepText}>读取照片信息与缩略图</Text></View>
+        <View style={styles.step}><View style={styles.stepNumber}><Text style={styles.stepNumberText}>2</Text></View><Text style={styles.stepText}>识别重复、相似与连拍</Text></View>
+        <View style={styles.step}><View style={styles.stepNumber}><Text style={styles.stepNumberText}>3</Text></View><Text style={styles.stepText}>你检查并确认需要整理的照片</Text></View>
+      </View>
+      <View style={styles.localBadge}><ShieldCheck size={15} color={c.mintInk}/><Text style={styles.localBadgeText}>本地分析 · 不上传照片</Text></View>
+    </View>
+    <View style={styles.infoCard}><CircleHelp size={18} color={c.secondary}/><Text style={styles.infoText}>{similar?"相似照片只是整理建议，不代表内容完全相同。":"只有内容哈希一致的文件才会被标记为完全重复。"}</Text></View>
+  </ScrollView>;
+}
+
+function SettingsPage() {
+  const rows=[
+    ["扫描范围","仅扫描照片，不扫描视频"],
+    ["隐私保护","所有分析在本机完成"],
+    ["删除方式","手动选择，并二次确认"],
+    ["外观主题","跟随系统（可扩展浅色 / 深色）"],
+    ["关于 PhotoMind","版本 0.1.0 · 开发中"]
+  ];
+  return <ScrollView contentContainerStyle={styles.content}>
+    <Header title="设置" subtitle="管理扫描、隐私与应用偏好"/>
+    <View style={styles.settingsCard}>{rows.map((item,i)=><View key={item[0]} style={[styles.settingRow,i===rows.length-1&&{borderBottomWidth:0}]}>
+      <View style={{flex:1}}><Text style={styles.settingTitle}>{item[0]}</Text><Text style={styles.settingDesc}>{item[1]}</Text></View><ChevronRight size={18} color={c.muted}/>
+    </View>)}</View>
+    <View style={styles.privacyLarge}><ShieldCheck size={24} color={c.mintInk}/><Text style={styles.privacyLargeTitle}>你的照片始终由你掌控</Text><Text style={styles.privacyLargeDesc}>不上传、不自动删除。所有清理操作都需要你亲自选择和确认。</Text></View>
+  </ScrollView>;
+}
+
+export default function App() {
+  const [tab,setTab]=useState<Tab>("首页");
+  const tabs: {name:Tab;icon:React.ReactNode}[]=[
+    {name:"首页",icon:<Images size={20}/>},
+    {name:"重复照片",icon:<Copy size={20}/>},
+    {name:"相似照片",icon:<Sparkles size={20}/>},
+    {name:"设置",icon:<Settings2 size={20}/>}
+  ];
+  return <SafeAreaView style={styles.safe} edges={["top","left","right"]}>
+    <StatusBar barStyle="dark-content" backgroundColor={c.background}/>
+    <View style={{flex:1}}>
+      {tab==="首页"?<Home navigate={setTab}/>:tab==="重复照片"?<CategoryPage similar={false}/>:tab==="相似照片"?<CategoryPage similar={true}/>:<SettingsPage/>}
+    </View>
+    <View style={styles.tabBar}>{tabs.map(t=><Pressable key={t.name} onPress={()=>setTab(t.name)} style={styles.tabItem}>
+      <View style={[styles.tabIcon,tab===t.name&&styles.tabIconActive]}>{React.cloneElement(t.icon as React.ReactElement,{color:tab===t.name?c.brand:c.muted})}</View>
+      <Text style={[styles.tabText,tab===t.name&&styles.tabTextActive]}>{t.name}</Text>
+    </Pressable>)}</View>
+  </SafeAreaView>;
+}
+
+const styles=StyleSheet.create({
+  safe:{flex:1,backgroundColor:c.background},
+  content:{paddingHorizontal:20,paddingTop:16,paddingBottom:30},
+  header:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",marginBottom:22},
+  eyebrow:{fontSize:10,fontWeight:"800",letterSpacing:1.35,color:c.brand,marginBottom:7},
+  title:{fontSize:27,fontWeight:"800",letterSpacing:-.7,color:c.ink},
+  subtitle:{fontSize:13,color:c.secondary,marginTop:6},
+  avatar:{width:44,height:44,borderRadius:16,backgroundColor:"#E9ECFF",alignItems:"center",justifyContent:"center"},
+  hero:{borderRadius:26,padding:22,overflow:"hidden",marginBottom:26,minHeight:218},
+  heroTop:{flexDirection:"row",justifyContent:"space-between",alignItems:"center"},
+  heroTag:{flexDirection:"row",alignItems:"center",gap:6,backgroundColor:"rgba(255,255,255,.17)",paddingHorizontal:10,paddingVertical:7,borderRadius:20},
+  heroTagText:{fontSize:11,color:"#FFFFFF",fontWeight:"600"},
+  heroTitle:{fontSize:23,fontWeight:"800",color:"#FFFFFF",marginTop:23,letterSpacing:-.4},
+  heroDesc:{fontSize:12,color:"#E9ECFF",marginTop:8,lineHeight:19,maxWidth:260},
+  heroBottom:{flexDirection:"row",justifyContent:"space-between",alignItems:"flex-end",marginTop:22},
+  heroSmall:{fontSize:10,color:"#E1E6FF"},
+  heroTime:{fontSize:14,color:"#FFFFFF",fontWeight:"700",marginTop:4},
+  scanButton:{backgroundColor:"#FFFFFF",borderRadius:14,paddingHorizontal:14,paddingVertical:11,flexDirection:"row",alignItems:"center",gap:6},
+  scanButtonText:{fontSize:12,fontWeight:"800",color:c.brand},
+  heroOrbOne:{position:"absolute",width:150,height:150,borderRadius:100,borderWidth:1,borderColor:"rgba(255,255,255,.12)",right:-55,top:40},
+  heroOrbTwo:{position:"absolute",width:95,height:95,borderRadius:60,backgroundColor:"rgba(255,255,255,.06)",right:18,top:82},
+  sectionHeading:{flexDirection:"row",justifyContent:"space-between",alignItems:"center",marginBottom:13},
+  sectionTitle:{fontSize:17,fontWeight:"800",color:c.ink},
+  sectionHint:{fontSize:11,color:c.muted},
+  metricsCard:{backgroundColor:c.surface,borderRadius:20,paddingVertical:17,flexDirection:"row",alignItems:"center",justifyContent:"space-around",marginBottom:26,borderWidth:1,borderColor:"#EEF0F4"},
+  metric:{alignItems:"center",flex:1},
+  metricIcon:{width:36,height:36,borderRadius:13,alignItems:"center",justifyContent:"center",marginBottom:9},
+  metricValue:{fontSize:19,fontWeight:"800",color:c.ink},
+  metricLabel:{fontSize:10,color:c.secondary,marginTop:4},
+  metricDivider:{height:45,width:1,backgroundColor:c.line},
+  actionCard:{backgroundColor:c.surface,borderRadius:19,padding:14,flexDirection:"row",alignItems:"center",marginBottom:10,borderWidth:1,borderColor:"#EEF0F4"},
+  actionIcon:{width:46,height:46,borderRadius:15,alignItems:"center",justifyContent:"center",marginRight:13},
+  actionTitle:{fontSize:14,fontWeight:"800",color:c.ink},
+  actionDesc:{fontSize:11,color:c.secondary,marginTop:5},
+  actionRight:{alignItems:"flex-end",gap:7},
+  actionCount:{fontSize:10,color:c.muted,fontWeight:"600"},
+  privacyNote:{flexDirection:"row",alignItems:"center",gap:9,backgroundColor:"#EAF6F0",padding:13,borderRadius:15,marginTop:9},
+  privacyText:{fontSize:11,color:"#47745F",flex:1,lineHeight:17},
+  demoNote:{fontSize:10,color:c.muted,textAlign:"center",marginTop:15},
+  emptyPanel:{backgroundColor:c.surface,borderRadius:25,padding:22,alignItems:"center",borderWidth:1,borderColor:"#EEF0F4"},
+  emptyArt:{width:94,height:94,borderRadius:30,backgroundColor:c.brandSoft,alignItems:"center",justifyContent:"center",marginTop:12,marginBottom:21},
+  emptySpark:{position:"absolute",right:9,top:8,width:29,height:29,borderRadius:12,backgroundColor:"#FFFFFF",alignItems:"center",justifyContent:"center"},
+  emptyTitle:{fontSize:19,fontWeight:"800",color:c.ink},
+  emptyDesc:{fontSize:12,color:c.secondary,lineHeight:20,textAlign:"center",marginTop:9,maxWidth:280},
+  steps:{width:"100%",backgroundColor:"#F7F8FA",borderRadius:17,padding:15,marginTop:22,gap:16},
+  step:{flexDirection:"row",alignItems:"center",gap:11},
+  stepNumber:{width:25,height:25,borderRadius:9,backgroundColor:c.brandSoft,alignItems:"center",justifyContent:"center"},
+  stepNumberText:{fontSize:11,fontWeight:"800",color:c.brand},
+  stepText:{fontSize:12,color:c.ink,fontWeight:"600"},
+  localBadge:{flexDirection:"row",alignItems:"center",gap:7,marginTop:19,backgroundColor:"#EAF6F0",paddingHorizontal:13,paddingVertical:9,borderRadius:30},
+  localBadgeText:{fontSize:11,color:c.mintInk,fontWeight:"700"},
+  infoCard:{flexDirection:"row",gap:10,alignItems:"center",backgroundColor:"#EEF1F6",borderRadius:15,padding:14,marginTop:14},
+  infoText:{fontSize:11,color:c.secondary,flex:1,lineHeight:17},
+  settingsCard:{backgroundColor:c.surface,borderRadius:20,paddingHorizontal:17,borderWidth:1,borderColor:"#EEF0F4"},
+  settingRow:{paddingVertical:17,borderBottomWidth:1,borderBottomColor:c.line,flexDirection:"row",alignItems:"center"},
+  settingTitle:{fontSize:13,fontWeight:"700",color:c.ink},
+  settingDesc:{fontSize:11,color:c.secondary,marginTop:5},
+  privacyLarge:{marginTop:17,backgroundColor:"#EAF6F0",borderRadius:20,padding:19},
+  privacyLargeTitle:{fontSize:15,fontWeight:"800",color:"#285F48",marginTop:12},
+  privacyLargeDesc:{fontSize:12,color:"#47745F",lineHeight:19,marginTop:6},
+  tabBar:{flexDirection:"row",backgroundColor:c.surface,borderTopWidth:1,borderTopColor:c.line,paddingTop:9,paddingBottom:8,paddingHorizontal:7},
+  tabItem:{flex:1,alignItems:"center",gap:4},
+  tabIcon:{width:48,height:29,borderRadius:15,alignItems:"center",justifyContent:"center"},
+  tabIconActive:{backgroundColor:c.brandSoft},
+  tabText:{fontSize:10,color:c.muted,fontWeight:"600"},
+  tabTextActive:{color:c.brand,fontWeight:"800"}
+});
