@@ -66,9 +66,9 @@ function Home({navigate, photoCount, photos, scanning, error, permission, onScan
       <Text style={styles.heroTitle}>你的照片，只属于你</Text>
       <Text style={styles.heroDesc}>无需上传云端，在手机本地发现重复与相似照片。</Text>
       <View style={styles.heroBottom}>
-        <View><Text style={styles.heroSmall}>上次扫描</Text><Text style={styles.heroTime}>{scanning?"正在读取相册…":photoCount===null?"尚未扫描":`已读取 ${photoCount} 张照片`}</Text></View>
-        <Pressable style={styles.scanButton} onPress={()=>navigate("重复照片")}>
-          <Text style={styles.scanButtonText}>开始整理</Text><ArrowUpRight size={16} color={c.brand}/>
+        <View><Text style={styles.heroSmall}>上次扫描</Text><Text style={styles.heroTime}>{scanning?`正在读取 ${library.scannedCount} / ${photoCount ?? "…"} 张`:photoCount===null?"尚未扫描":`已读取 ${photoCount} 张照片`}</Text></View>
+        <Pressable style={styles.scanButton} onPress={onScan}>
+          <Text style={styles.scanButtonText}>{scanning?"扫描中…":"开始扫描"}</Text><ArrowUpRight size={16} color={c.brand}/>
         </Pressable>
       </View>
       <View style={styles.heroOrbOne}/><View style={styles.heroOrbTwo}/>
@@ -130,6 +130,7 @@ function SettingsPage() {
 
 export default function App() {
   const [tab,setTab]=useState<Tab>("首页");
+  const library = usePhotoLibrary();
   const tabs: {name:Tab;icon:React.ReactNode}[]=[
     {name:"首页",icon:<Images size={20}/>},
     {name:"重复照片",icon:<Copy size={20}/>},
