@@ -42,6 +42,7 @@ export function usePhotoLibrary() {
       if (!current.granted && current.accessPrivileges !== "limited") {
         response = await MediaLibrary.requestPermissionsAsync(false, ["photo"]);
       }
+      if (scanRun.current !== runId) return;
       if (!response.granted && response.accessPrivileges !== "limited") {
         setPermission("denied");
         setError("需要照片访问权限才能读取相册。你可以在系统设置中允许访问。");
@@ -61,6 +62,7 @@ export function usePhotoLibrary() {
           mediaType: ["photo"],
           sortBy: [[MediaLibrary.SortBy.creationTime, false]]
         });
+        if (scanRun.current !== runId) break;
 
         const batch = page.assets.map((asset) => ({
           id: asset.id,
