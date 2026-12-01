@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import {
   View, Text, StyleSheet, ScrollView, Pressable, StatusBar,
-  Dimensions
+  Image, ActivityIndicator
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
@@ -10,10 +10,10 @@ import {
   HardDrive, ShieldCheck, Clock3, CircleHelp, SlidersHorizontal, ImagePlus,
   ArrowUpRight, CheckCircle2, ScanLine
 } from "lucide-react-native";
-import { colors as c } from "./src/theme";\nimport { usePhotoLibrary } from "./src/usePhotoLibrary";
+import { colors as c } from "./src/theme";
+import { usePhotoLibrary } from "./src/usePhotoLibrary";
 
 type Tab = "首页" | "重复照片" | "相似照片" | "设置";
-const width = Dimensions.get("window").width;
 
 function Header({title, subtitle}: {title:string; subtitle:string}) {
   return <View style={styles.header}>
@@ -186,7 +186,10 @@ const styles=StyleSheet.create({
   actionCount:{fontSize:10,color:c.muted,fontWeight:"600"},
   privacyNote:{flexDirection:"row",alignItems:"center",gap:9,backgroundColor:"#EAF6F0",padding:13,borderRadius:15,marginTop:9},
   privacyText:{fontSize:11,color:"#47745F",flex:1,lineHeight:17},
-  demoNote:{fontSize:10,color:c.muted,textAlign:"center",marginTop:15},\n  errorNote:{fontSize:11,color:c.roseInk,marginTop:12,lineHeight:17},\n  photoGrid:{flexDirection:"row",flexWrap:"wrap",gap:7,marginTop:8},\n  photoThumb:{width:"31.5%",height:105,borderRadius:13,backgroundColor:c.surfaceMuted},
+  demoNote:{fontSize:10,color:c.muted,textAlign:"center",marginTop:15},
+  errorNote:{fontSize:11,color:c.roseInk,marginTop:12,lineHeight:17},
+  photoGrid:{flexDirection:"row",flexWrap:"wrap",gap:7,marginTop:8},
+  photoThumb:{width:"31.5%",height:105,borderRadius:13,backgroundColor:c.surfaceMuted},
   emptyPanel:{backgroundColor:c.surface,borderRadius:25,padding:22,alignItems:"center",borderWidth:1,borderColor:"#EEF0F4"},
   emptyArt:{width:94,height:94,borderRadius:30,backgroundColor:c.brandSoft,alignItems:"center",justifyContent:"center",marginTop:12,marginBottom:21},
   emptySpark:{position:"absolute",right:9,top:8,width:29,height:29,borderRadius:12,backgroundColor:"#FFFFFF",alignItems:"center",justifyContent:"center"},
