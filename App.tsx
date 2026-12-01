@@ -10,7 +10,7 @@ import {
   HardDrive, ShieldCheck, Clock3, CircleHelp, SlidersHorizontal, ImagePlus,
   ArrowUpRight, CheckCircle2, ScanLine
 } from "lucide-react-native";
-import { colors as c, radius as r, spacing as s } from "./src/theme";
+import { colors as c } from "./src/theme";\nimport { usePhotoLibrary } from "./src/usePhotoLibrary";
 
 type Tab = "首页" | "重复照片" | "相似照片" | "设置";
 const width = Dimensions.get("window").width;
@@ -55,7 +55,7 @@ function ActionCard({icon,title,desc,count,color,onPress}: {icon:React.ReactNode
   </Pressable>;
 }
 
-function Home({navigate}:{navigate:(tab:Tab)=>void}) {
+function Home({navigate, photoCount, photos, scanning, error, permission, onScan}:{navigate:(tab:Tab)=>void;photoCount:number|null;photos:{id:string;uri:string;filename:string}[];scanning:boolean;error:string|null;permission:string;onScan:()=>void}) {
   return <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
     <Header title="整理你的相册" subtitle="让珍贵回忆更清晰、更有序"/>
     <LinearGradient colors={["#5369E8","#7586F3","#9AA6FA"]} style={styles.hero}>
@@ -66,7 +66,7 @@ function Home({navigate}:{navigate:(tab:Tab)=>void}) {
       <Text style={styles.heroTitle}>你的照片，只属于你</Text>
       <Text style={styles.heroDesc}>无需上传云端，在手机本地发现重复与相似照片。</Text>
       <View style={styles.heroBottom}>
-        <View><Text style={styles.heroSmall}>上次扫描</Text><Text style={styles.heroTime}>尚未扫描</Text></View>
+        <View><Text style={styles.heroSmall}>上次扫描</Text><Text style={styles.heroTime}>{scanning?"正在读取相册…":photoCount===null?"尚未扫描":`已读取 ${photoCount} 张照片`}</Text></View>
         <Pressable style={styles.scanButton} onPress={()=>navigate("重复照片")}>
           <Text style={styles.scanButtonText}>开始整理</Text><ArrowUpRight size={16} color={c.brand}/>
         </Pressable>
@@ -78,7 +78,7 @@ function Home({navigate}:{navigate:(tab:Tab)=>void}) {
       <Text style={styles.sectionHint}>扫描后更新</Text>
     </View>
     <View style={styles.metricsCard}>
-      <Metric icon={<Images size={19} color={c.brand}/>} value="—" label="照片数量" tint={c.brandSoft}/>
+      <Metric icon={<Images size={19} color={c.brand}/>} value={photoCount===null?"—":String(photoCount)} label="照片数量" tint={c.brandSoft}/>
       <View style={styles.metricDivider}/>
       <Metric icon={<HardDrive size={19} color={c.mintInk}/>} value="—" label="占用空间" tint={c.mint}/>
       <View style={styles.metricDivider}/>
@@ -89,7 +89,7 @@ function Home({navigate}:{navigate:(tab:Tab)=>void}) {
     <ActionCard icon={<Sparkles size={21} color="#9B6BCE"/>} title="相似照片" desc="发现相似构图与连拍照片" count="待扫描" color="#F1E8FC" onPress={()=>navigate("相似照片")}/>
     <ActionCard icon={<Layers3 size={21} color={c.mintInk}/>} title="连拍照片" desc="把短时间内拍摄的照片归为一组" count="待扫描" color={c.mint} onPress={()=>navigate("相似照片")}/>
     <View style={styles.privacyNote}><ShieldCheck size={17} color={c.mintInk}/><Text style={styles.privacyText}>照片分析在设备本地进行。PhotoMind 不会自动删除任何照片。</Text></View>
-    <Text style={styles.demoNote}>当前为界面原型，统计数据将在接入真实相册后显示。</Text>
+    {error?<Text style={styles.errorNote}>{error}</Text>:null}\n    {photos.length>0?<><View style={styles.sectionHeading}><Text style={styles.sectionTitle}>最近照片</Text><Text style={styles.sectionHint}>本机相册预览</Text></View><View style={styles.photoGrid}>{photos.slice(0,6).map(p=><Image key={p.id} source={{uri:p.uri}} style={styles.photoThumb}/>)}</View></>:<Text style={styles.demoNote}>授权后将在这里显示真实相册内容。</Text>}
   </ScrollView>;
 }
 
@@ -139,7 +139,7 @@ export default function App() {
   return <SafeAreaView style={styles.safe} edges={["top","left","right"]}>
     <StatusBar barStyle="dark-content" backgroundColor={c.background}/>
     <View style={{flex:1}}>
-      {tab==="首页"?<Home navigate={setTab}/>:tab==="重复照片"?<CategoryPage similar={false}/>:tab==="相似照片"?<CategoryPage similar={true}/>:<SettingsPage/>}
+      {tab==="首页"?<Home navigate={setTab} photoCount={library.totalCount} photos={library.photos} scanning={library.scanning} error={library.error} permission={library.permission} onScan={library.scan}/>:tab==="重复照片"?<CategoryPage similar={false}/>:tab==="相似照片"?<CategoryPage similar={true}/>:<SettingsPage/>}
     </View>
     <View style={styles.tabBar}>{tabs.map(t=><Pressable key={t.name} onPress={()=>setTab(t.name)} style={styles.tabItem}>
       <View style={[styles.tabIcon,tab===t.name&&styles.tabIconActive]}>{React.cloneElement(t.icon as React.ReactElement,{color:tab===t.name?c.brand:c.muted})}</View>
@@ -186,7 +186,7 @@ const styles=StyleSheet.create({
   actionCount:{fontSize:10,color:c.muted,fontWeight:"600"},
   privacyNote:{flexDirection:"row",alignItems:"center",gap:9,backgroundColor:"#EAF6F0",padding:13,borderRadius:15,marginTop:9},
   privacyText:{fontSize:11,color:"#47745F",flex:1,lineHeight:17},
-  demoNote:{fontSize:10,color:c.muted,textAlign:"center",marginTop:15},
+  demoNote:{fontSize:10,color:c.muted,textAlign:"center",marginTop:15},\n  errorNote:{fontSize:11,color:c.roseInk,marginTop:12,lineHeight:17},\n  photoGrid:{flexDirection:"row",flexWrap:"wrap",gap:7,marginTop:8},\n  photoThumb:{width:"31.5%",height:105,borderRadius:13,backgroundColor:c.surfaceMuted},
   emptyPanel:{backgroundColor:c.surface,borderRadius:25,padding:22,alignItems:"center",borderWidth:1,borderColor:"#EEF0F4"},
   emptyArt:{width:94,height:94,borderRadius:30,backgroundColor:c.brandSoft,alignItems:"center",justifyContent:"center",marginTop:12,marginBottom:21},
   emptySpark:{position:"absolute",right:9,top:8,width:29,height:29,borderRadius:12,backgroundColor:"#FFFFFF",alignItems:"center",justifyContent:"center"},
