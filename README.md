@@ -48,3 +48,11 @@ For native Android development, run `npx expo prebuild --platform android` follo
 - [Product specification](docs/PRODUCT_SPEC.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [UI design system](docs/UI_DESIGN.md)
+
+
+## Current development branch: local library scan
+- Added a local media-library hook that requests photo-only access and recognizes Android's limited photo access state.
+- Added a first-page local photo index (up to 60 newest images) and real thumbnail previews on the home screen.
+- Permission denial and read errors are surfaced in the UI.
+- This is an early integration step: no hashing, duplicate grouping, full-library pagination, or deletion flow is implemented yet.
+- Automated workflow checks are intentionally deferred until the final integration/merge, as requested. Do not trigger GitHub Actions validation during intermediate development.
