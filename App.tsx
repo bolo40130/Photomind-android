@@ -107,7 +107,7 @@ function CategoryPage({similar, candidateGroups, onScan}:{similar:boolean;candid
   const hasCandidates = !similar && candidateGroups.length > 0;
   return <ScrollView contentContainerStyle={styles.content}>
     <Header title={similar?"相似照片":"重复照片"} subtitle={similar?"挑选最满意的一张，整理相似与连拍照片":"先筛选疑似重复项，再进行内容校验"}/>
-    {hasCandidates?<>
+    {hasCandidates ? <>
       <View style={styles.candidateIntro}>
         <View style={styles.candidateIntroIcon}><Copy size={20} color={c.brand}/></View>
         <View style={{flex:1}}>
@@ -129,19 +129,21 @@ function CategoryPage({similar, candidateGroups, onScan}:{similar:boolean;candid
         <Text style={styles.candidateFoot}>文件属性相同 · 尚未比较实际图片内容</Text>
       </View>)}
       <Pressable onPress={onScan} style={styles.rescanButton}><ScanLine size={17} color={c.brand}/><Text style={styles.rescanText}>重新扫描相册</Text></Pressable>
-    </>:<View style={styles.emptyPanel}>
-      <View style={styles.emptyArt}><ScanSearch size={42} color={c.brand}/><View style={styles.emptySpark}><Sparkles size={17} color="#A37AD0"/></View></View>
-      <Text style={styles.emptyTitle}>还没有扫描结果</Text>
-      <Text style={styles.emptyDesc}>授权访问照片后，PhotoMind 会在本机分析图片，并把识别结果分组展示在这里。</Text>
-      <View style={styles.steps}>
-        <View style={styles.step}><View style={styles.stepNumber}><Text style={styles.stepNumberText}>1</Text></View><Text style={styles.stepText}>读取照片信息与缩略图</Text></View>
-        <View style={styles.step}><View style={styles.stepNumber}><Text style={styles.stepNumberText}>2</Text></View><Text style={styles.stepText}>识别重复、相似与连拍</Text></View>
-        <View style={styles.step}><View style={styles.stepNumber}><Text style={styles.stepNumberText}>3</Text></View><Text style={styles.stepText}>你检查并确认需要整理的照片</Text></View>
+      <View style={styles.infoCard}><CircleHelp size={18} color={c.secondary}/><Text style={styles.infoText}>文件大小和尺寸只能用于筛选候选；必须经过内容哈希校验才能确认完全重复。</Text></View>
+    </> : <>
+      <View style={styles.emptyPanel}>
+        <View style={styles.emptyArt}><ScanSearch size={42} color={c.brand}/><View style={styles.emptySpark}><Sparkles size={17} color="#A37AD0"/></View></View>
+        <Text style={styles.emptyTitle}>还没有扫描结果</Text>
+        <Text style={styles.emptyDesc}>授权访问照片后，PhotoMind 会在本机分析图片，并把识别结果分组展示在这里。</Text>
+        <View style={styles.steps}>
+          <View style={styles.step}><View style={styles.stepNumber}><Text style={styles.stepNumberText}>1</Text></View><Text style={styles.stepText}>读取照片信息与缩略图</Text></View>
+          <View style={styles.step}><View style={styles.stepNumber}><Text style={styles.stepNumberText}>2</Text></View><Text style={styles.stepText}>识别重复、相似与连拍</Text></View>
+          <View style={styles.step}><View style={styles.stepNumber}><Text style={styles.stepNumberText}>3</Text></View><Text style={styles.stepText}>你检查并确认需要整理的照片</Text></View>
+        </View>
+        <View style={styles.localBadge}><ShieldCheck size={15} color={c.mintInk}/><Text style={styles.localBadgeText}>本地分析 · 不上传照片</Text></View>
       </View>
-      <View style={styles.localBadge}><ShieldCheck size={15} color={c.mintInk}/><Text style={styles.localBadgeText}>本地分析 · 不上传照片</Text></View>
-    </View>
-    <View style={styles.infoCard}><CircleHelp size={18} color={c.secondary}/><Text style={styles.infoText}>{similar?"相似照片只是整理建议，不代表内容完全相同。":"文件大小和尺寸只能用于筛选候选；未来必须经过内容哈希校验才能确认完全重复。"}</Text></View>{hasCandidates?null:<View style={{height:1}}/>}
-    </>{/* category results / empty state */}
+      <View style={styles.infoCard}><CircleHelp size={18} color={c.secondary}/><Text style={styles.infoText}>{similar?"相似照片只是整理建议，不代表内容完全相同。":"文件大小和尺寸只能用于筛选候选；未来必须经过内容哈希校验才能确认完全重复。"}</Text></View>
+    </>}
   </ScrollView>;
 }
 
