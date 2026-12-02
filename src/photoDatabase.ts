@@ -21,6 +21,7 @@ async function getDatabase() {
           file_size INTEGER,
           content_hash TEXT,
           perceptual_hash TEXT,
+          perceptual_error TEXT,
           indexed_at INTEGER NOT NULL,
           last_seen_scan_id TEXT
         );
@@ -38,6 +39,9 @@ async function getDatabase() {
       }
       if (!columns.some((column) => column.name === "perceptual_hash")) {
         await db.execAsync("ALTER TABLE photos ADD COLUMN perceptual_hash TEXT");
+      }
+      if (!columns.some((column) => column.name === "perceptual_error")) {
+        await db.execAsync("ALTER TABLE photos ADD COLUMN perceptual_error TEXT");
       }
       await db.execAsync(`
         CREATE INDEX IF NOT EXISTS photos_size_dimensions
@@ -84,6 +88,12 @@ export async function savePhotoBatch(photos: LocalPhoto[], scanId: string) {
             OR photos.width != excluded.width
             OR photos.height != excluded.height
           THEN NULL ELSE photos.perceptual_hash END,
+        perceptual_error = CASE
+          WHEN photos.modification_time != excluded.modification_time
+            OR photos.file_size IS NOT excluded.file_size
+            OR photos.width != excluded.width
+            OR photos.height != excluded.height
+          THEN NULL ELSE photos.perceptual_error END,
         modification_time = excluded.modification_time,
         file_size = excluded.file_size,
         indexed_at = excluded.indexed_at,
@@ -165,6 +175,7 @@ export async function getUnhashedPerceptualPhotos(scanId: string, limit = 30) {
     FROM photos
     WHERE last_seen_scan_id = ?
       AND perceptual_hash IS NULL
+      AND perceptual_error IS NULL
       AND width > 0 AND height > 0
     ORDER BY creation_time DESC
     LIMIT ?
@@ -177,6 +188,23 @@ export async function savePerceptualHash(assetId: string, hash: string) {
     "UPDATE photos SET perceptual_hash = ? WHERE asset_id = ?",
     hash,
     assetId
+  );
+}
+
+export async function markPerceptualHashError(assetId: string, message: string) {
+  const db = await getDatabase();
+  await db.runAsync(
+    "UPDATE photos SET perceptual_error = ? WHERE asset_id = ? AND perceptual_hash IS NULL",
+    message.slice(0, 300),
+    assetId
+  );
+}
+
+export async function resetPerceptualHashErrors(scanId: string) {
+  const db = await getDatabase();
+  await db.runAsync(
+    "UPDATE photos SET perceptual_error = NULL WHERE last_seen_scan_id = ? AND perceptual_hash IS NULL",
+    scanId
   );
 }
 
