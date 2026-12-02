@@ -273,3 +273,82 @@ export async function getExactDuplicateGroups(scanId: string): Promise<MetadataC
   }
   return groups;
 }
+
+export type BurstCandidateGroup = {
+  key: string;
+  width: number;
+  height: number;
+  startTime: number;
+  endTime: number;
+  photos: MetadataCandidatePhoto[];
+};
+
+export async function getBurstCandidateGroups(scanId: string): Promise<BurstCandidateGroup[]> {
+  const db = await getDatabase();
+  const pageSize = 500;
+  const maxGapMs = 2500;
+  let offset = 0;
+  let current: MetadataCandidatePhoto[] = [];
+  let currentWidth = 0;
+  let currentHeight = 0;
+  let previousTime = 0;
+  const groups: BurstCandidateGroup[] = [];
+
+  const finishGroup = () => {
+    if (current.length >= 3 && groups.length < 100) {
+      groups.push({
+        key: `burst-${current[0].id}`,
+        width: currentWidth,
+        height: currentHeight,
+        startTime: current[0].creationTime,
+        endTime: current[current.length - 1].creationTime,
+        photos: current
+      });
+    }
+    current = [];
+  };
+
+  while (groups.length < 100) {
+    const rows = await db.getAllAsync<{
+      id: string;
+      uri: string;
+      filename: string;
+      width: number;
+      height: number;
+      creationTime: number;
+      fileSize: number | null;
+    }>(`
+      SELECT asset_id AS id, uri, filename, width, height,
+        creation_time AS creationTime, file_size AS fileSize
+      FROM photos
+      WHERE last_seen_scan_id = ? AND creation_time > 0
+      ORDER BY width ASC, height ASC, creation_time ASC
+      LIMIT ? OFFSET ?
+    `, scanId, pageSize, offset);
+
+    if (rows.length === 0) break;
+    for (const row of rows) {
+      const photo: MetadataCandidatePhoto = {
+        ...row,
+        fileSize: row.fileSize ?? 0
+      };
+      const sameSequence = current.length > 0
+        && row.width === currentWidth
+        && row.height === currentHeight
+        && row.creationTime - previousTime <= maxGapMs;
+
+      if (!sameSequence) {
+        finishGroup();
+        currentWidth = row.width;
+        currentHeight = row.height;
+      }
+      current.push(photo);
+      previousTime = row.creationTime;
+    }
+    offset += rows.length;
+    if (rows.length < pageSize) break;
+  }
+
+  finishGroup();
+  return groups;
+}
