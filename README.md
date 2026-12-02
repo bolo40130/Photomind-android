@@ -55,9 +55,11 @@ For native Android development, run `npx expo prebuild --platform android` follo
 - Added cursor-based pagination (100 assets per page) to enumerate the accessible photo library without a single oversized media query.
 - Added incremental UI updates, scan progress counts and a user-controlled stop action.
 - Added a private on-device SQLite index for photo metadata, with indexes for file size/dimensions and capture time; image files themselves are never copied into the database.
-- Added metadata-based duplicate candidate buckets using equal file size and pixel dimensions; these are explicitly labelled as unverified candidates, not confirmed duplicates.
+- Added metadata-based duplicate candidate buckets using equal file size and pixel dimensions, followed by local SHA-256 file-content hashing to confirm exact matches.
+- Added separate result states for confirmed exact duplicates and candidates whose file content could not yet be checked, plus full-screen local previews.
+- Hashes are invalidated when modification time, file size, or pixel dimensions change; scan generations keep results scoped to the current accessible photo selection.
 - Added candidate photo previews and scan-generation tracking. A completed full-library scan can prune stale index rows; partial-access scans never purge unseen records.
 - The home screen displays real local thumbnail previews from the indexed in-memory scan results.
 - Permission denial and read errors are surfaced in the UI.
-- Content hashing, perceptual similarity/burst grouping, manual selection, and recoverable deletion are not implemented yet. Metadata buckets are only a prefilter and must never be treated as proof of equality.
+- Perceptual similarity/burst grouping, manual selection, and recoverable deletion are not implemented yet. SHA-256 groups are confirmed exact matches; metadata-only groups remain unverified.
 - Automated workflow checks are intentionally deferred until the final integration/merge, as requested. Do not trigger GitHub Actions validation during intermediate development.
