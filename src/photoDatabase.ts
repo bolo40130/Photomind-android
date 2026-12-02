@@ -173,6 +173,28 @@ export async function savePerceptualHash(assetId: string, hash: string) {
   );
 }
 
+export async function getPerceptualHashPhotos(scanId: string) {
+  const db = await getDatabase();
+  return db.getAllAsync<{
+    id: string;
+    uri: string;
+    filename: string;
+    width: number;
+    height: number;
+    creationTime: number;
+    fileSize: number;
+    perceptualHash: string;
+  }>(`
+    SELECT asset_id AS id, uri, filename, width, height,
+      creation_time AS creationTime, COALESCE(file_size, 0) AS fileSize,
+      perceptual_hash AS perceptualHash
+    FROM photos
+    WHERE last_seen_scan_id = ?
+      AND perceptual_hash IS NOT NULL
+    ORDER BY creation_time DESC
+  `, scanId);
+}
+
 export type MetadataCandidatePhoto = {
   id: string;
   uri: string;
