@@ -108,16 +108,25 @@ export function usePhotoLibrary() {
         });
         if (scanRun.current !== runId) break;
 
-        const batch = page.assets.map((asset) => ({
-          id: asset.id,
-          uri: asset.uri,
-          filename: asset.filename,
-          width: asset.width,
-          height: asset.height,
-          creationTime: asset.creationTime,
-          modificationTime: asset.modificationTime,
-          fileSize: asset.fileSize
-        }));
+        const batch = page.assets.map((asset) => {
+          let fileSize: number | undefined;
+          try {
+            const localFile = new File(asset.uri);
+            if (localFile.exists && localFile.size > 0) fileSize = localFile.size;
+          } catch {
+            // Keep the asset in the index even if its size cannot be read right now.
+          }
+          return {
+            id: asset.id,
+            uri: asset.uri,
+            filename: asset.filename,
+            width: asset.width,
+            height: asset.height,
+            creationTime: asset.creationTime,
+            modificationTime: asset.modificationTime,
+            fileSize
+          };
+        });
 
         setPhotos((previous) => previous.length >= 60 ? previous : previous.concat(batch.slice(0, 60 - previous.length)));
         if (!indexWarningShown) {
