@@ -50,13 +50,15 @@ function addToTree(root: HashNode, hash: string, photoIndex: number) {
 }
 
 function findNeighbors(root: HashNode, hash: string, threshold: number, found: HashNode[]) {
-  const distance = hammingDistance(hash, root.hash);
-  if (distance <= threshold) found.push(root);
-  const minimum = distance - threshold;
-  const maximum = distance + threshold;
-  for (const [edgeDistance, child] of root.children) {
-    if (edgeDistance >= minimum && edgeDistance <= maximum) {
-      findNeighbors(child, hash, threshold, found);
+  const pending: HashNode[] = [root];
+  while (pending.length > 0) {
+    const node = pending.pop() as HashNode;
+    const distance = hammingDistance(hash, node.hash);
+    if (distance <= threshold) found.push(node);
+    const minimum = distance - threshold;
+    const maximum = distance + threshold;
+    for (const [edgeDistance, child] of node.children) {
+      if (edgeDistance >= minimum && edgeDistance <= maximum) pending.push(child);
     }
   }
 }
@@ -92,18 +94,19 @@ export function buildPerceptualGroups(
     if (leftRoot !== rightRoot) parents[rightRoot] = leftRoot;
   };
 
-  const visit = (node: HashNode) => {
+  const pendingNodes: HashNode[] = [root];
+  while (pendingNodes.length > 0) {
+    const node = pendingNodes.pop() as HashNode;
     const neighbors: HashNode[] = [];
-    findNeighbors(root as HashNode, node.hash, threshold, neighbors);
+    findNeighbors(root, node.hash, threshold, neighbors);
     for (const neighbor of neighbors) {
       if (neighbor === node) continue;
       for (const leftIndex of node.indices) {
         for (const rightIndex of neighbor.indices) union(leftIndex, rightIndex);
       }
     }
-    for (const child of node.children.values()) visit(child);
-  };
-  visit(root);
+    for (const child of node.children.values()) pendingNodes.push(child);
+  }
 
   const components = new Map<number, number[]>();
   for (let index = 0; index < photos.length; index += 1) {
