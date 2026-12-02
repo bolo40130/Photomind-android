@@ -20,20 +20,25 @@ async function getDatabase() {
           file_size INTEGER,
           content_hash TEXT,
           perceptual_hash TEXT,
-          indexed_at INTEGER NOT NULL
+          indexed_at INTEGER NOT NULL,
+          last_seen_scan_id TEXT
         );
         CREATE INDEX IF NOT EXISTS photos_size_dimensions
           ON photos(file_size, width, height);
         CREATE INDEX IF NOT EXISTS photos_creation_time
           ON photos(creation_time);
       `);
+      const columns = await db.getAllAsync<{ name: string }>("PRAGMA table_info(photos)");
+      if (!columns.some((column) => column.name === "last_seen_scan_id")) {
+        await db.execAsync("ALTER TABLE photos ADD COLUMN last_seen_scan_id TEXT");
+      }
       return db;
     })();
   }
   return databasePromise;
 }
 
-export async function savePhotoBatch(photos: LocalPhoto[]) {
+export async function savePhotoBatch(photos: LocalPhoto[], scanId: string) {
   if (photos.length === 0) return;
   const db = await getDatabase();
   const indexedAt = Date.now();
@@ -42,8 +47,8 @@ export async function savePhotoBatch(photos: LocalPhoto[]) {
     await db.runAsync(
       `INSERT INTO photos (
         asset_id, uri, filename, width, height, creation_time,
-        file_size, indexed_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        file_size, indexed_at, last_seen_scan_id
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(asset_id) DO UPDATE SET
         uri = excluded.uri,
         filename = excluded.filename,
@@ -51,7 +56,8 @@ export async function savePhotoBatch(photos: LocalPhoto[]) {
         height = excluded.height,
         creation_time = excluded.creation_time,
         file_size = excluded.file_size,
-        indexed_at = excluded.indexed_at`,
+        indexed_at = excluded.indexed_at,
+        last_seen_scan_id = excluded.last_seen_scan_id`,
       photo.id,
       photo.uri,
       photo.filename,
@@ -59,9 +65,15 @@ export async function savePhotoBatch(photos: LocalPhoto[]) {
       photo.height,
       photo.creationTime,
       photo.fileSize ?? null,
-      indexedAt
+      indexedAt,
+      scanId
     );
   }
+}
+
+export async function removeStaleIndexedPhotos(scanId: string) {
+  const db = await getDatabase();
+  await db.runAsync("DELETE FROM photos WHERE last_seen_scan_id IS NULL OR last_seen_scan_id != ?", scanId);
 }
 
 export async function getIndexedPhotoCount() {
