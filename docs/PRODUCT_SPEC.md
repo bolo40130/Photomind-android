@@ -6,7 +6,7 @@ A private Android photo organizer that scans the device photo library locally, g
 ## In scope for v1 (B)
 - Request only the Android photo/media permissions required by the OS version.
 - Read media metadata and thumbnails locally.
-- Detect exact duplicates. Use size and metadata as a prefilter, then a strong content hash to confirm equality.
+- Detect exact duplicates. Use size and metadata as a prefilter, then a strong content hash to confirm equality. Current implementation only produces unverified metadata candidates.
 - Detect visually similar images with a tunable perceptual-hash / lightweight-feature pipeline.
 - Group burst-like sequences using capture timestamps and visual similarity.
 - Categorize results by date, media type, and file size.
@@ -14,6 +14,10 @@ A private Android photo organizer that scans the device photo library locally, g
 - Allow manual selection, clear selection counts, and a second confirmation before deletion.
 - Prefer Android's recoverable deletion/trash APIs where supported; handle permission/OS limitations transparently.
 - Show scan progress, pause/resume where practical, and estimated storage savings.
+
+## Implementation notes
+- Photo metadata is indexed in a local SQLite database. A full-permission completed scan can remove stale index entries; limited-photo-access scans must preserve records for media that may simply be outside the granted selection.
+- Equal file size and pixel dimensions are candidate filters only. The UI labels these groups as pending verification and offers local photo previews.
 
 ## Later scope (C)
 - Blur / sharpness scoring.
