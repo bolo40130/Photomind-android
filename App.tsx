@@ -13,6 +13,7 @@ import {
 import { colors as c } from "./src/theme";
 import { usePhotoLibrary } from "./src/usePhotoLibrary";
 import type { BurstCandidateGroup, MetadataCandidateGroup, MetadataCandidatePhoto } from "./src/photoDatabase";
+import type { PerceptualCandidateGroup } from "./src/perceptualGroups";
 
 type Tab = "首页" | "重复照片" | "相似照片" | "设置";
 
@@ -88,7 +89,7 @@ function Home({navigate, photoCount, photos, scanning, scannedCount, candidateGr
     </View>
     <View style={styles.sectionHeading}><Text style={styles.sectionTitle}>智能整理</Text><Text style={styles.sectionHint}>安全 · 手动确认</Text></View>
     <ActionCard icon={<Copy size={21} color={c.brand}/>} title="重复照片" desc="找出内容完全相同的照片" count={exactDuplicateGroupCount>0?`${exactDuplicateGroupCount}组已确认`:candidateGroupCount>0?`${candidateGroupCount}组待校验`:"待扫描"} color={c.brandSoft} onPress={()=>{navigate("重复照片");if(photoCount===null)onScan();}}/>
-    <ActionCard icon={<Sparkles size={21} color="#9B6BCE"/>} title="相似照片" desc="发现相似构图与连拍照片" count={burstGroupCount>0?`${burstGroupCount}组连拍候选`:"待扫描"} color="#F1E8FC" onPress={()=>{navigate("相似照片");if(photoCount===null)onScan();}}/>
+    <ActionCard icon={<Sparkles size={21} color="#9B6BCE"/>} title="相似照片" desc="发现相似构图与连拍照片" count={library.similarityGroups.length>0?`${library.similarityGroups.length}组视觉候选`:burstGroupCount>0?`${burstGroupCount}组连拍候选`:"待扫描"} color="#F1E8FC" onPress={()=>{navigate("相似照片");if(photoCount===null)onScan();}}/>
     <ActionCard icon={<Layers3 size={21} color={c.mintInk}/>} title="连拍照片" desc="把短时间内拍摄的照片归为一组" count={burstGroupCount>0?`${burstGroupCount}组候选`:"待扫描"} color={c.mint} onPress={()=>{navigate("相似照片");if(photoCount===null)onScan();}}/>
     <View style={styles.privacyNote}><ShieldCheck size={17} color={c.mintInk}/><Text style={styles.privacyText}>照片分析在设备本地进行。PhotoMind 不会自动删除任何照片。</Text></View>
     {permission==="limited"?<Text style={styles.permissionNote}>当前为部分照片访问权限，扫描结果仅包含你授权的照片。可在系统设置中扩大访问范围。</Text>:null}
@@ -108,13 +109,26 @@ function formatBurstDuration(startTime:number,endTime:number) {
   return (startTime > 100_000_000_000 ? elapsed / 1000 : elapsed).toFixed(1);
 }
 
-function BurstPage({groups, onScan}:{groups:BurstCandidateGroup[];onScan:()=>void}) {
+function BurstPage({groups, similarityGroups, visualAnalyzing, visualProgress, visualError, onAnalyze, onCancelAnalyze, onScan}:{groups:BurstCandidateGroup[];similarityGroups:PerceptualCandidateGroup[];visualAnalyzing:boolean;visualProgress:number;visualError:string|null;onAnalyze:()=>void;onCancelAnalyze:()=>void;onScan:()=>void}) {
   const [selectedPhoto, setSelectedPhoto] = useState<MetadataCandidatePhoto | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const toggleSelected = (id:string) => setSelectedIds((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
   return <ScrollView contentContainerStyle={styles.content}>
     <Header title="相似照片" subtitle="先从拍摄时间接近的连拍候选开始整理"/>
-    {groups.length>0?<>
+    <View style={styles.visualAnalysisCard}>
+      <View style={styles.visualAnalysisCopy}>
+        <View style={styles.candidateIntroIcon}><Sparkles size={20} color={c.brand}/></View>
+        <View style={{flex:1}}>
+          <Text style={styles.candidateIntroTitle}>本地视觉相似分析</Text>
+          <Text style={styles.candidateIntroDesc}>{visualAnalyzing?"正在生成视觉特征 · 已处理 "+visualProgress+" 张":"计算缩小图像的感知特征，寻找画面相近的照片。只在本机运行。"}</Text>
+        </View>
+      </View>
+      <Pressable onPress={visualAnalyzing?onCancelAnalyze:onAnalyze} style={styles.visualActionButton}>
+        <Text style={styles.visualActionText}>{visualAnalyzing?"停止分析":similarityGroups.length>0?"继续 / 更新分析":"开始视觉分析"}</Text>
+      </Pressable>
+      {visualError?<Text style={styles.errorNote}>{visualError}</Text>:null}
+    </View>
+    {(groups.length>0 || similarityGroups.length>0)?<>
       {selectedIds.length>0?<View style={styles.selectionBar}>
         <View style={{flex:1}}>
           <Text style={styles.selectionTitle}>已标记 {selectedIds.length} 张照片</Text>
@@ -129,6 +143,24 @@ function BurstPage({groups, onScan}:{groups:BurstCandidateGroup[];onScan:()=>voi
           <Text style={styles.candidateIntroDesc}>根据拍摄时间间隔和像素尺寸筛选，尚未进行视觉相似度判断。</Text>
         </View>
       </View>
+      {similarityGroups.map((group)=><View key={group.key} style={styles.candidateCard}>
+        <View style={styles.candidateHeader}>
+          <View style={{flex:1}}>
+            <Text style={styles.candidateTitle}>{group.photos.length} 张视觉相似候选</Text>
+            <Text style={styles.candidateMeta}>感知哈希 · 组内最大距离 {group.maxPairDistance} / 64</Text>
+          </View>
+          <View style={styles.confirmedPill}><Text style={styles.confirmedPillText}>相似建议</Text></View>
+        </View>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.candidatePhotos}>
+          {group.photos.map((photo)=><View key={photo.id} style={styles.selectablePhoto}>
+            <Pressable onPress={()=>setSelectedPhoto(photo)}><Image source={{uri:photo.uri}} style={styles.candidateThumb}/></Pressable>
+            <Pressable onPress={()=>toggleSelected(photo.id)} style={[styles.photoSelectButton,selectedIds.includes(photo.id)&&styles.photoSelectButtonActive]}>
+              <CheckCircle2 size={20} color={selectedIds.includes(photo.id)?c.brand:"#FFFFFF"} fill={selectedIds.includes(photo.id)?"#FFFFFF":"transparent"}/>
+            </Pressable>
+          </View>)}
+        </ScrollView>
+        <Text style={styles.candidateFoot}>视觉相似候选 · 不是完全重复结论，请逐张检查</Text>
+      </View>)}
       {groups.map((group)=><View key={group.key} style={styles.candidateCard}>
         <View style={styles.candidateHeader}>
           <View style={{flex:1}}>
@@ -173,12 +205,12 @@ function BurstPage({groups, onScan}:{groups:BurstCandidateGroup[];onScan:()=>voi
   </ScrollView>;
 }
 
-function CategoryPage({similar, candidateGroups, exactDuplicateGroups, burstGroups, onScan}:{similar:boolean;candidateGroups:MetadataCandidateGroup[];exactDuplicateGroups:MetadataCandidateGroup[];burstGroups:BurstCandidateGroup[];onScan:()=>void}) {
+function CategoryPage({similar, candidateGroups, exactDuplicateGroups, burstGroups, similarityGroups, visualAnalyzing, visualProgress, visualError, onAnalyze, onCancelAnalyze, onScan}:{similar:boolean;candidateGroups:MetadataCandidateGroup[];exactDuplicateGroups:MetadataCandidateGroup[];burstGroups:BurstCandidateGroup[];similarityGroups:PerceptualCandidateGroup[];visualAnalyzing:boolean;visualProgress:number;visualError:string|null;onAnalyze:()=>void;onCancelAnalyze:()=>void;onScan:()=>void}) {
   const [selectedPhoto, setSelectedPhoto] = useState<MetadataCandidatePhoto | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const toggleSelected = (id:string) => setSelectedIds((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
   const selectedCount = selectedIds.length;
-  if (similar) return <BurstPage groups={burstGroups} onScan={onScan}/>;
+  if (similar) return <BurstPage groups={burstGroups} similarityGroups={similarityGroups} visualAnalyzing={visualAnalyzing} visualProgress={visualProgress} visualError={visualError} onAnalyze={onAnalyze} onCancelAnalyze={onCancelAnalyze} onScan={onScan}/>;
   const hasResults = !similar && (candidateGroups.length > 0 || exactDuplicateGroups.length > 0);
   return <ScrollView contentContainerStyle={styles.content}>
     <Header title={similar?"相似照片":"重复照片"} subtitle={similar?"挑选最满意的一张，整理相似与连拍照片":"先筛选疑似重复项，再进行内容校验"}/>
@@ -294,7 +326,7 @@ export default function App() {
   return <SafeAreaView style={styles.safe} edges={["top","left","right"]}>
     <StatusBar barStyle="dark-content" backgroundColor={c.background}/>
     <View style={{flex:1}}>
-      {tab==="首页"?<Home navigate={setTab} photoCount={library.totalCount} candidateGroupCount={library.candidateGroups.length} exactDuplicateGroupCount={library.exactDuplicateGroups.length} burstGroupCount={library.burstGroups.length} hashing={library.hashing} hashingCount={library.hashingCount} photos={library.photos} scanning={library.scanning} scannedCount={library.scannedCount} error={library.error} permission={library.permission} onScan={library.scan} onCancel={library.cancelScan}/>:tab==="重复照片"?<CategoryPage similar={false} candidateGroups={library.candidateGroups} exactDuplicateGroups={library.exactDuplicateGroups} burstGroups={library.burstGroups} onScan={library.scan}/>:tab==="相似照片"?<CategoryPage similar={true} candidateGroups={[]} exactDuplicateGroups={[]} burstGroups={library.burstGroups} onScan={library.scan}/>:<SettingsPage/>}
+      {tab==="首页"?<Home navigate={setTab} photoCount={library.totalCount} candidateGroupCount={library.candidateGroups.length} exactDuplicateGroupCount={library.exactDuplicateGroups.length} burstGroupCount={library.burstGroups.length} hashing={library.hashing} hashingCount={library.hashingCount} photos={library.photos} scanning={library.scanning} scannedCount={library.scannedCount} error={library.error} permission={library.permission} onScan={library.scan} onCancel={library.cancelScan}/>:tab==="重复照片"?<CategoryPage similar={false} candidateGroups={library.candidateGroups} exactDuplicateGroups={library.exactDuplicateGroups} burstGroups={library.burstGroups} similarityGroups={library.similarityGroups} visualAnalyzing={library.visualAnalyzing} visualProgress={library.visualProgress} visualError={library.visualError} onAnalyze={library.analyzeVisualSimilarity} onCancelAnalyze={library.cancelVisualAnalysis} onScan={library.scan}/>:tab==="相似照片"?<CategoryPage similar={true} candidateGroups={[]} exactDuplicateGroups={[]} burstGroups={library.burstGroups} similarityGroups={library.similarityGroups} visualAnalyzing={library.visualAnalyzing} visualProgress={library.visualProgress} visualError={library.visualError} onAnalyze={library.analyzeVisualSimilarity} onCancelAnalyze={library.cancelVisualAnalysis} onScan={library.scan}/>:<SettingsPage/>}
     </View>
     <View style={styles.tabBar}>{tabs.map(t=><Pressable key={t.name} onPress={()=>setTab(t.name)} style={styles.tabItem}>
       <View style={[styles.tabIcon,tab===t.name&&styles.tabIconActive]}>{React.cloneElement(t.icon as React.ReactElement,{color:tab===t.name?c.brand:c.muted})}</View>
@@ -348,6 +380,10 @@ const styles=StyleSheet.create({
   errorNote:{fontSize:11,color:c.roseInk,marginTop:12,lineHeight:17},
   photoGrid:{flexDirection:"row",flexWrap:"wrap",gap:7,marginTop:8},
   photoThumb:{width:"31.5%",height:105,borderRadius:13,backgroundColor:c.surfaceMuted},
+  visualAnalysisCard:{backgroundColor:c.surface,borderRadius:19,padding:14,marginBottom:15,borderWidth:1,borderColor:"#E6E9F4"},
+  visualAnalysisCopy:{flexDirection:"row",alignItems:"center",gap:12},
+  visualActionButton:{backgroundColor:c.brandSoft,borderRadius:13,alignItems:"center",paddingVertical:11,marginTop:12},
+  visualActionText:{fontSize:12,fontWeight:"800",color:c.brand},
   candidateIntro:{flexDirection:"row",alignItems:"center",gap:12,backgroundColor:c.brandSoft,borderRadius:18,padding:15,marginBottom:15},
   candidateIntroIcon:{width:42,height:42,borderRadius:14,backgroundColor:"#FFFFFF",alignItems:"center",justifyContent:"center"},
   candidateIntroTitle:{fontSize:14,fontWeight:"800",color:c.ink},
