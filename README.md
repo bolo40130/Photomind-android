@@ -47,6 +47,7 @@ For native Android development, run `npx expo prebuild --platform android` follo
 ## Development documents
 - [Product specification](docs/PRODUCT_SPEC.md)
 - [Architecture](docs/ARCHITECTURE.md)
+- [Android recoverable trash design](docs/ANDROID_MEDIA_TRASH.md)
 - [UI design system](docs/UI_DESIGN.md)
 
 
@@ -63,5 +64,5 @@ For native Android development, run `npx expo prebuild --platform android` follo
 - The home screen displays real local thumbnail previews from the indexed in-memory scan results.
 - Permission denial and read errors are surfaced in the UI.
 - Added per-photo review marking across all photos in confirmed duplicate, pending candidate, and burst-candidate groups. Each group uses a horizontal thumbnail strip; the screen shows a selected-count summary and clear-selection action. This is temporary UI review state only; it does not persist across app restarts and does not delete or modify media.
-- Visual perceptual-similarity grouping and Android recoverable deletion are not implemented yet. Timestamp-based burst candidates are heuristic only. SHA-256 groups are confirmed exact matches; metadata-only groups remain unverified.
+- Visual perceptual-similarity grouping and Android recoverable deletion are not implemented yet. The recoverable-deletion API path is specified in `docs/ANDROID_MEDIA_TRASH.md`; native Kotlin integration remains pending. Timestamp-based burst candidates are heuristic only. SHA-256 groups are confirmed exact matches; metadata-only groups remain unverified.
 - Automated workflow checks are intentionally deferred until the final integration/merge, as requested. Do not trigger GitHub Actions validation during intermediate development.
