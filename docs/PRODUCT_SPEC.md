@@ -11,7 +11,7 @@ A private Android photo organizer that scans the device photo library locally, g
 - Group burst-like sequences using capture timestamps and visual similarity.
 - Categorize results by date, media type, and file size.
 - Display duplicate/similarity groups with previews and side-by-side comparison.
-- Allow manual selection, clear selection counts, and a second confirmation before deletion. An initial duplicate-screen review marker is implemented for displayed thumbnails; selection is temporary UI state only and does not delete or modify files.
+- Allow manual selection, clear selection counts, and a second confirmation before deletion. Per-photo review marking is implemented across all thumbnails in duplicate, pending-candidate, and burst-candidate groups; selection is temporary UI state only and does not delete or modify files.
 - Prefer Android's recoverable deletion/trash APIs where supported; handle permission/OS limitations transparently.
 - Show scan progress, pause/resume where practical, and estimated storage savings.
 
