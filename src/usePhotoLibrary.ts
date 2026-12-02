@@ -3,6 +3,7 @@ import * as MediaLibrary from "expo-media-library";
 import { File } from "expo-file-system";
 import * as Crypto from "expo-crypto";
 import {
+  getBurstCandidateGroups,
   getExactDuplicateGroups,
   getLastCompletedScanId,
   getMetadataDuplicateCandidates,
@@ -11,6 +12,7 @@ import {
   saveContentHash,
   savePhotoBatch,
   setLastCompletedScanId,
+  type BurstCandidateGroup,
   type MetadataCandidateGroup
 } from "./photoDatabase";
 
@@ -39,6 +41,7 @@ export function usePhotoLibrary() {
   const [error, setError] = useState<string | null>(null);
   const [candidateGroups, setCandidateGroups] = useState<MetadataCandidateGroup[]>([]);
   const [exactDuplicateGroups, setExactDuplicateGroups] = useState<MetadataCandidateGroup[]>([]);
+  const [burstGroups, setBurstGroups] = useState<BurstCandidateGroup[]>([]);
   const [activeScanId, setActiveScanId] = useState<string | null>(null);
   const scanRun = useRef(0);
 
@@ -47,14 +50,16 @@ export function usePhotoLibrary() {
     getLastCompletedScanId()
       .then(async (scanId) => {
         if (!scanId) return;
-        const [candidates, exact] = await Promise.all([
+        const [candidates, exact, bursts] = await Promise.all([
           getMetadataDuplicateCandidates(scanId),
-          getExactDuplicateGroups(scanId)
+          getExactDuplicateGroups(scanId),
+          getBurstCandidateGroups(scanId)
         ]);
         if (active) {
           setActiveScanId(scanId);
           setCandidateGroups(candidates);
           setExactDuplicateGroups(exact);
+          setBurstGroups(bursts);
         }
       })
       .catch(() => {
@@ -151,10 +156,14 @@ export function usePhotoLibrary() {
         }
         await setLastCompletedScanId(scanId);
         setActiveScanId(scanId);
-        const initialCandidates = await getMetadataDuplicateCandidates(scanId);
-        const initialExact = await getExactDuplicateGroups(scanId);
+        const [initialCandidates, initialExact, initialBursts] = await Promise.all([
+          getMetadataDuplicateCandidates(scanId),
+          getExactDuplicateGroups(scanId),
+          getBurstCandidateGroups(scanId)
+        ]);
         setCandidateGroups(initialCandidates);
         setExactDuplicateGroups(initialExact);
+        setBurstGroups(initialBursts);
 
         setHashing(true);
         let processed = 0;
@@ -181,12 +190,14 @@ export function usePhotoLibrary() {
         }
 
         if (scanRun.current === runId) {
-          const [candidates, exact] = await Promise.all([
+          const [candidates, exact, bursts] = await Promise.all([
             getMetadataDuplicateCandidates(scanId),
-            getExactDuplicateGroups(scanId)
+            getExactDuplicateGroups(scanId),
+            getBurstCandidateGroups(scanId)
           ]);
           setCandidateGroups(candidates);
           setExactDuplicateGroups(exact);
+          setBurstGroups(bursts);
         }
       }
     } catch (e) {
@@ -203,6 +214,6 @@ export function usePhotoLibrary() {
 
   return {
     permission, photos, totalCount, scannedCount, scanning, hashing, hashingCount,
-    error, candidateGroups, exactDuplicateGroups, activeScanId, scan, cancelScan
+    error, candidateGroups, exactDuplicateGroups, burstGroups, activeScanId, scan, cancelScan
   };
 }
