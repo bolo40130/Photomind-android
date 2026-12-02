@@ -277,6 +277,7 @@ export function usePhotoLibrary() {
           if (visualRun.current !== runId) break;
           try {
             const hash = await computePerceptualHash(photo.uri);
+            if (visualRun.current !== runId) break;
             if (!/^[0-9a-f]{16}$/i.test(hash)) {
               throw new Error("视觉特征计算返回了无效签名。");
             }
@@ -295,7 +296,7 @@ export function usePhotoLibrary() {
         const indexedPhotos = await getPerceptualHashPhotos(scanId);
         setSimilarityGroups(buildPerceptualGroups(indexedPhotos));
         if (failedCount > 0) {
-          setVisualError(`${failedCount} 张照片无法生成视觉特征，已跳过其余分析仍会继续。再次开始可重试这些照片。`);
+          setVisualError(`${failedCount} 张照片无法生成视觉特征，已跳过这些照片，其余照片仍会继续分析。再次开始可重试。`);
         }
       }
     } catch (e) {
