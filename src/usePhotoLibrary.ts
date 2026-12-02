@@ -115,9 +115,11 @@ export function usePhotoLibrary() {
 
         const batch = page.assets.map((asset) => {
           let fileSize: number | undefined;
+          let modificationTime = asset.modificationTime;
           try {
             const localFile = new File(asset.uri);
             if (localFile.exists && localFile.size > 0) fileSize = localFile.size;
+            if (localFile.modificationTime !== null) modificationTime = localFile.modificationTime;
           } catch {
             // Keep the asset in the index even if its size cannot be read right now.
           }
@@ -128,7 +130,7 @@ export function usePhotoLibrary() {
             width: asset.width,
             height: asset.height,
             creationTime: asset.creationTime,
-            modificationTime: asset.modificationTime,
+            modificationTime,
             fileSize
           };
         });
