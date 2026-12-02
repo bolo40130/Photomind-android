@@ -31,7 +31,7 @@
 ## Perceptual signatures
 
 - A local Kotlin Expo Module now computes a 64-bit DCT perceptual signature from an image URI without uploading or modifying the source image.
-- SQLite helpers are present for persisting and retrieving unprocessed signatures; the scanner does not yet invoke the module or build similarity groups.
+- SQLite stores signatures and exposes bounded pending batches. Users explicitly start the analysis; the hook processes one photo per native call, persists each result, supports cancellation, and builds candidate groups with a BK-tree / Hamming-distance threshold.
 - See [perceptual hash implementation](PERCEPTUAL_HASH.md).
 
 ## Android media removal
