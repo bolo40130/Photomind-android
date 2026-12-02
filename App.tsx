@@ -125,7 +125,7 @@ function CategoryPage({similar, candidateGroups, onScan}:{similar:boolean;candid
           <View style={styles.pendingPill}><Text style={styles.pendingPillText}>待校验</Text></View>
         </View>
         <View style={styles.candidatePhotos}>
-          {group.photos.slice(0,4).map((photo)=><Image key={photo.id} source={{uri:photo.uri}} style={styles.candidateThumb}/>)}
+          {group.photos.slice(0,4).map((photo)=><Pressable key={photo.id} onPress={()=>setSelectedPhoto(photo)}><Image source={{uri:photo.uri}} style={styles.candidateThumb}/></Pressable>)}
         </View>
         <Text style={styles.candidateFoot}>文件属性相同 · 尚未比较实际图片内容</Text>
       </View>)}
