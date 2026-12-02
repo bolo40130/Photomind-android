@@ -147,7 +147,7 @@ function BurstPage({groups, similarityGroups, visualAnalyzing, visualProgress, v
         <View style={styles.candidateHeader}>
           <View style={{flex:1}}>
             <Text style={styles.candidateTitle}>{group.photos.length} 张视觉相似候选</Text>
-            <Text style={styles.candidateMeta}>感知哈希 · 组内最大距离 {group.maxPairDistance} / 64</Text>
+            <Text style={styles.candidateMeta}>感知哈希 · 与组内首张最大距离 {group.maxRepresentativeDistance} / 64</Text>
           </View>
           <View style={styles.confirmedPill}><Text style={styles.confirmedPillText}>相似建议</Text></View>
         </View>
