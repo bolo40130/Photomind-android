@@ -151,6 +151,28 @@ export async function saveContentHash(assetId: string, hash: string) {
   await db.runAsync("UPDATE photos SET content_hash = ? WHERE asset_id = ?", hash, assetId);
 }
 
+export async function getUnhashedPerceptualPhotos(scanId: string, limit = 30) {
+  const db = await getDatabase();
+  return db.getAllAsync<{ id: string; uri: string }>(`
+    SELECT asset_id AS id, uri
+    FROM photos
+    WHERE last_seen_scan_id = ?
+      AND perceptual_hash IS NULL
+      AND width > 0 AND height > 0
+    ORDER BY creation_time DESC
+    LIMIT ?
+  `, scanId, limit);
+}
+
+export async function savePerceptualHash(assetId: string, hash: string) {
+  const db = await getDatabase();
+  await db.runAsync(
+    "UPDATE photos SET perceptual_hash = ? WHERE asset_id = ?",
+    hash,
+    assetId
+  );
+}
+
 export type MetadataCandidatePhoto = {
   id: string;
   uri: string;
