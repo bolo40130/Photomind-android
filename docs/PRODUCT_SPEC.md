@@ -7,7 +7,7 @@ A private Android photo organizer that scans the device photo library locally, g
 - Request only the Android photo/media permissions required by the OS version.
 - Read media metadata and thumbnails locally.
 - Detect exact duplicates. Use size and metadata as a prefilter, then a strong content hash to confirm equality. Current implementation first creates metadata candidates, then hashes candidate file contents locally with SHA-256 before marking an exact duplicate group as confirmed.
-- Detect visually similar images with a tunable perceptual-hash / lightweight-feature pipeline. The Android-native DCT signature generator is integrated with SQLite persistence, user-triggered bounded analysis, cancellation, and reviewable Hamming-distance candidate groups. EXIF normalization and real-device threshold validation remain open.
+- Detect visually similar images with a tunable perceptual-hash / lightweight-feature pipeline. The Android-native DCT signature generator is integrated with SQLite persistence, user-triggered bounded analysis, cancellation, per-photo error tracking/retry, and reviewable Hamming-distance candidate groups. EXIF normalization and real-device threshold validation remain open.
 - Group burst-like sequences using capture timestamps and visual similarity.
 - Categorize results by date, media type, and file size.
 - Display duplicate/similarity groups with previews and side-by-side comparison.
