@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import * as MediaLibrary from "expo-media-library";
-import { getMetadataDuplicateCandidates, savePhotoBatch, type MetadataCandidateGroup } from "./photoDatabase";
+import { getMetadataDuplicateCandidates, removeStaleIndexedPhotos, savePhotoBatch, type MetadataCandidateGroup } from "./photoDatabase";
 
 export type LocalPhoto = {
   id: string;
@@ -31,6 +31,7 @@ export function usePhotoLibrary() {
 
   const scan = useCallback(async () => {
     const runId = ++scanRun.current;
+    const scanId = `${runId}-${Date.now()}`;
     setScanning(true);
     setError(null);
     setPhotos([]);
@@ -78,12 +79,13 @@ export function usePhotoLibrary() {
         setPhotos((previous) => previous.length >= 60 ? previous : previous.concat(batch.slice(0, 60 - previous.length)));
         if (!indexWarningShown) {
           try {
-            await savePhotoBatch(batch);
+            await savePhotoBatch(batch, scanId);
           } catch {
             indexWarningShown = true;
             setError("照片已读取，但本地索引保存失败。请检查设备存储空间后重试。");
           }
         }
+        if (scanRun.current !== runId) break;
         count += batch.length;
         setScannedCount(count);
         setTotalCount(page.totalCount);
@@ -91,6 +93,9 @@ export function usePhotoLibrary() {
         hasNextPage = page.hasNextPage && batch.length > 0;
       }
       if (scanRun.current === runId) {
+        if (!hasNextPage && !indexWarningShown && response.accessPrivileges !== "limited") {
+          await removeStaleIndexedPhotos(scanId);
+        }
         setCandidateGroups(await getMetadataDuplicateCandidates());
       }
     } catch (e) {
