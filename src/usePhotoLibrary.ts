@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import * as MediaLibrary from "expo-media-library";
 import { getMetadataDuplicateCandidates, removeStaleIndexedPhotos, savePhotoBatch, type MetadataCandidateGroup } from "./photoDatabase";
 
@@ -23,6 +23,14 @@ export function usePhotoLibrary() {
   const [error, setError] = useState<string | null>(null);
   const [candidateGroups, setCandidateGroups] = useState<MetadataCandidateGroup[]>([]);
   const scanRun = useRef(0);
+
+  useEffect(() => {
+    let active = true;
+    getMetadataDuplicateCandidates()
+      .then((groups) => { if (active) setCandidateGroups(groups); })
+      .catch(() => { /* An empty or unavailable local index should not block app startup. */ });
+    return () => { active = false; };
+  }, []);
 
   const cancelScan = useCallback(() => {
     scanRun.current += 1;
