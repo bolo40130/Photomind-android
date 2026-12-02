@@ -56,7 +56,7 @@ function ActionCard({icon,title,desc,count,color,onPress}: {icon:React.ReactNode
   </Pressable>;
 }
 
-function Home({navigate, photoCount, photos, scanning, scannedCount, candidateGroupCount, error, permission, onScan, onCancel}:{navigate:(tab:Tab)=>void;photoCount:number|null;photos:{id:string;uri:string;filename:string}[];scanning:boolean;scannedCount:number;candidateGroupCount:number;error:string|null;permission:string;onScan:()=>void;onCancel:()=>void}) {
+function Home({navigate, photoCount, photos, scanning, scannedCount, candidateGroupCount, exactDuplicateGroupCount, hashing, hashingCount, error, permission, onScan, onCancel}:{navigate:(tab:Tab)=>void;photoCount:number|null;photos:{id:string;uri:string;filename:string}[];scanning:boolean;scannedCount:number;candidateGroupCount:number;exactDuplicateGroupCount:number;hashing:boolean;hashingCount:number;error:string|null;permission:string;onScan:()=>void;onCancel:()=>void}) {
   return <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
     <Header title="整理你的相册" subtitle="让珍贵回忆更清晰、更有序"/>
     <LinearGradient colors={["#5369E8","#7586F3","#9AA6FA"]} style={styles.hero}>
@@ -67,9 +67,9 @@ function Home({navigate, photoCount, photos, scanning, scannedCount, candidateGr
       <Text style={styles.heroTitle}>你的照片，只属于你</Text>
       <Text style={styles.heroDesc}>无需上传云端，在手机本地发现重复与相似照片。</Text>
       <View style={styles.heroBottom}>
-        <View><Text style={styles.heroSmall}>上次扫描</Text><Text style={styles.heroTime}>{scanning?`正在读取 ${scannedCount} / ${photoCount ?? "…"} 张`:photoCount===null?"尚未扫描":`已读取 ${photoCount} 张照片`}</Text></View>
+        <View><Text style={styles.heroSmall}>上次扫描</Text><Text style={styles.heroTime}>{hashing?`正在校验候选照片 · ${hashingCount} 张`:scanning?`正在读取 ${scannedCount} / ${photoCount ?? "…"} 张`:photoCount===null?"尚未扫描":`已读取 ${photoCount} 张照片`}</Text></View>
         <Pressable style={styles.scanButton} onPress={scanning?onCancel:onScan}>
-          <Text style={styles.scanButtonText}>{scanning?"停止扫描":"开始扫描"}</Text>{scanning?<Text style={styles.scanButtonText}>×</Text>:<ArrowUpRight size={16} color={c.brand}/>}
+          <Text style={styles.scanButtonText}>{scanning?(hashing?"停止校验":"停止扫描"):"开始扫描"}</Text>{scanning?<Text style={styles.scanButtonText}>×</Text>:<ArrowUpRight size={16} color={c.brand}/>}
         </Pressable>
       </View>
       {scanning?<View style={styles.progressTrack}><View style={[styles.progressFill,{width:`${photoCount&&photoCount>0?Math.min(scannedCount/photoCount,1)*100:0}%`} ]}/></View>:null}
@@ -87,7 +87,7 @@ function Home({navigate, photoCount, photos, scanning, scannedCount, candidateGr
       <Metric icon={<Copy size={19} color={c.amberInk}/>} value="—" label="可整理项目" tint={c.amber}/>
     </View>
     <View style={styles.sectionHeading}><Text style={styles.sectionTitle}>智能整理</Text><Text style={styles.sectionHint}>安全 · 手动确认</Text></View>
-    <ActionCard icon={<Copy size={21} color={c.brand}/>} title="重复照片" desc="找出内容完全相同的照片" count={candidateGroupCount>0?`${candidateGroupCount}组待校验`:"待扫描"} color={c.brandSoft} onPress={()=>{navigate("重复照片");if(photoCount===null)onScan();}}/>
+    <ActionCard icon={<Copy size={21} color={c.brand}/>} title="重复照片" desc="找出内容完全相同的照片" count={exactDuplicateGroupCount>0?`${exactDuplicateGroupCount}组已确认`:candidateGroupCount>0?`${candidateGroupCount}组待校验`:"待扫描"} color={c.brandSoft} onPress={()=>{navigate("重复照片");if(photoCount===null)onScan();}}/>
     <ActionCard icon={<Sparkles size={21} color="#9B6BCE"/>} title="相似照片" desc="发现相似构图与连拍照片" count="待扫描" color="#F1E8FC" onPress={()=>{navigate("相似照片");if(photoCount===null)onScan();}}/>
     <ActionCard icon={<Layers3 size={21} color={c.mintInk}/>} title="连拍照片" desc="把短时间内拍摄的照片归为一组" count="待扫描" color={c.mint} onPress={()=>navigate("相似照片")}/>
     <View style={styles.privacyNote}><ShieldCheck size={17} color={c.mintInk}/><Text style={styles.privacyText}>照片分析在设备本地进行。PhotoMind 不会自动删除任何照片。</Text></View>
@@ -103,12 +103,12 @@ function formatBytes(bytes:number) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function CategoryPage({similar, candidateGroups, onScan}:{similar:boolean;candidateGroups:MetadataCandidateGroup[];onScan:()=>void}) {
+function CategoryPage({similar, candidateGroups, exactDuplicateGroups, onScan}:{similar:boolean;candidateGroups:MetadataCandidateGroup[];exactDuplicateGroups:MetadataCandidateGroup[];onScan:()=>void}) {
   const [selectedPhoto, setSelectedPhoto] = useState<MetadataCandidatePhoto | null>(null);
-  const hasCandidates = !similar && candidateGroups.length > 0;
+  const hasResults = !similar && (candidateGroups.length > 0 || exactDuplicateGroups.length > 0);
   return <ScrollView contentContainerStyle={styles.content}>
     <Header title={similar?"相似照片":"重复照片"} subtitle={similar?"挑选最满意的一张，整理相似与连拍照片":"先筛选疑似重复项，再进行内容校验"}/>
-    {hasCandidates ? <>
+    {hasResults ? <>
       <View style={styles.candidateIntro}>
         <View style={styles.candidateIntroIcon}><Copy size={20} color={c.brand}/></View>
         <View style={{flex:1}}>
@@ -116,6 +116,19 @@ function CategoryPage({similar, candidateGroups, onScan}:{similar:boolean;candid
           <Text style={styles.candidateIntroDesc}>这些照片文件大小和像素尺寸相同，还不能据此认定内容完全重复。</Text>
         </View>
       </View>
+      {exactDuplicateGroups.map((group)=><View key={group.key} style={styles.candidateCard}>
+        <View style={styles.candidateHeader}>
+          <View style={{flex:1}}>
+            <Text style={styles.candidateTitle}>{group.photos.length} 张完全重复照片</Text>
+            <Text style={styles.candidateMeta}>{group.width} × {group.height} · {formatBytes(group.fileSize)} / 张</Text>
+          </View>
+          <View style={styles.confirmedPill}><Text style={styles.confirmedPillText}>内容已确认</Text></View>
+        </View>
+        <View style={styles.candidatePhotos}>
+          {group.photos.slice(0,4).map((photo)=><Pressable key={photo.id} onPress={()=>setSelectedPhoto(photo)} style={{flex:1}}><Image source={{uri:photo.uri}} style={styles.candidateThumb}/></Pressable>)}
+        </View>
+        <Text style={styles.candidateFoot}>SHA-256 内容哈希一致 · 仅供检查，尚未删除</Text>
+      </View>)}
       {candidateGroups.map((group)=><View key={group.key} style={styles.candidateCard}>
         <View style={styles.candidateHeader}>
           <View style={{flex:1}}>
@@ -190,7 +203,7 @@ export default function App() {
   return <SafeAreaView style={styles.safe} edges={["top","left","right"]}>
     <StatusBar barStyle="dark-content" backgroundColor={c.background}/>
     <View style={{flex:1}}>
-      {tab==="首页"?<Home navigate={setTab} photoCount={library.totalCount} candidateGroupCount={library.candidateGroups.length} photos={library.photos} scanning={library.scanning} scannedCount={library.scannedCount} error={library.error} permission={library.permission} onScan={library.scan} onCancel={library.cancelScan}/>:tab==="重复照片"?<CategoryPage similar={false} candidateGroups={library.candidateGroups} onScan={library.scan}/>:tab==="相似照片"?<CategoryPage similar={true} candidateGroups={[]} onScan={library.scan}/>:<SettingsPage/>}
+      {tab==="首页"?<Home navigate={setTab} photoCount={library.totalCount} candidateGroupCount={library.candidateGroups.length} exactDuplicateGroupCount={library.exactDuplicateGroups.length} hashing={library.hashing} hashingCount={library.hashingCount} photos={library.photos} scanning={library.scanning} scannedCount={library.scannedCount} error={library.error} permission={library.permission} onScan={library.scan} onCancel={library.cancelScan}/>:tab==="重复照片"?<CategoryPage similar={false} candidateGroups={library.candidateGroups} exactDuplicateGroups={library.exactDuplicateGroups} onScan={library.scan}/>:tab==="相似照片"?<CategoryPage similar={true} candidateGroups={[]} exactDuplicateGroups={[]} onScan={library.scan}/>:<SettingsPage/>}
     </View>
     <View style={styles.tabBar}>{tabs.map(t=><Pressable key={t.name} onPress={()=>setTab(t.name)} style={styles.tabItem}>
       <View style={[styles.tabIcon,tab===t.name&&styles.tabIconActive]}>{React.cloneElement(t.icon as React.ReactElement,{color:tab===t.name?c.brand:c.muted})}</View>
@@ -252,7 +265,7 @@ const styles=StyleSheet.create({
   candidateHeader:{flexDirection:"row",alignItems:"center",marginBottom:12},
   candidateTitle:{fontSize:14,fontWeight:"800",color:c.ink},
   candidateMeta:{fontSize:11,color:c.secondary,marginTop:4},
-  pendingPill:{backgroundColor:c.amber,borderRadius:20,paddingHorizontal:10,paddingVertical:6},
+  confirmedPill:{backgroundColor:c.mint,borderRadius:20,paddingHorizontal:10,paddingVertical:6},\n  confirmedPillText:{fontSize:10,fontWeight:"800",color:c.mintInk},\n  pendingPill:{backgroundColor:c.amber,borderRadius:20,paddingHorizontal:10,paddingVertical:6},
   pendingPillText:{fontSize:10,fontWeight:"800",color:c.amberInk},
   candidatePhotos:{flexDirection:"row",gap:7},
   candidateThumb:{flex:1,height:104,borderRadius:11,backgroundColor:c.surfaceMuted},
