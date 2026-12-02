@@ -59,8 +59,8 @@ For native Android development, run `npx expo prebuild --platform android` follo
 - Added separate result states for confirmed exact duplicates and candidates whose file content could not yet be checked, plus full-screen local previews.
 - Hashes are invalidated when modification time, file size, or pixel dimensions change; scan generations keep results scoped to the current accessible photo selection.
 - SHA-256 runs locally over one candidate file at a time; interrupted or unreadable files remain pending instead of being marked as duplicates.
-- Added candidate photo previews and scan-generation tracking. A completed full-library scan can prune stale index rows; partial-access scans never purge unseen records.
+- Added candidate photo previews, timestamp-based burst candidates, and scan-generation tracking. Burst groups use a conservative same-dimension / short-time-window heuristic and are not presented as visually confirmed matches. A completed full-library scan can prune stale index rows; partial-access scans never purge unseen records.
 - The home screen displays real local thumbnail previews from the indexed in-memory scan results.
 - Permission denial and read errors are surfaced in the UI.
-- Perceptual similarity/burst grouping, manual selection, and recoverable deletion are not implemented yet. SHA-256 groups are confirmed exact matches; metadata-only groups remain unverified.
+- Visual perceptual-similarity grouping, manual selection, and recoverable deletion are not implemented yet. Timestamp-based burst candidates are heuristic only. SHA-256 groups are confirmed exact matches; metadata-only groups remain unverified.
 - Automated workflow checks are intentionally deferred until the final integration/merge, as requested. Do not trigger GitHub Actions validation during intermediate development.
