@@ -129,7 +129,12 @@ function BurstPage({groups, onScan}:{groups:BurstCandidateGroup[];onScan:()=>voi
           <View style={styles.pendingPill}><Text style={styles.pendingPillText}>时间线索</Text></View>
         </View>
         <View style={styles.candidatePhotos}>
-          {group.photos.slice(0,4).map((photo)=><Pressable key={photo.id} onPress={()=>setSelectedPhoto(photo)} style={{flex:1}}><Image source={{uri:photo.uri}} style={styles.candidateThumb}/></Pressable>)}
+          {group.photos.slice(0,4).map((photo)=><View key={photo.id} style={styles.selectablePhoto}>
+            <Pressable onPress={()=>setSelectedPhoto(photo)}><Image source={{uri:photo.uri}} style={styles.candidateThumb}/></Pressable>
+            <Pressable onPress={()=>toggleSelected(photo.id)} style={[styles.photoSelectButton,selectedIds.includes(photo.id)&&styles.photoSelectButtonActive]}>
+              <CheckCircle2 size={20} color={selectedIds.includes(photo.id)?"#FFFFFF":"#FFFFFF"}/>
+            </Pressable>
+          </View>)}
         </View>
         <Text style={styles.candidateFoot}>连拍候选 · 不代表画面内容相似或可互相替代</Text>
       </View>)}
@@ -161,6 +166,9 @@ function BurstPage({groups, onScan}:{groups:BurstCandidateGroup[];onScan:()=>voi
 
 function CategoryPage({similar, candidateGroups, exactDuplicateGroups, burstGroups, onScan}:{similar:boolean;candidateGroups:MetadataCandidateGroup[];exactDuplicateGroups:MetadataCandidateGroup[];burstGroups:BurstCandidateGroup[];onScan:()=>void}) {
   const [selectedPhoto, setSelectedPhoto] = useState<MetadataCandidatePhoto | null>(null);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const toggleSelected = (id:string) => setSelectedIds((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
+  const selectedCount = selectedIds.length;
   if (similar) return <BurstPage groups={burstGroups} onScan={onScan}/>;
   const hasResults = !similar && (candidateGroups.length > 0 || exactDuplicateGroups.length > 0);
   return <ScrollView contentContainerStyle={styles.content}>
@@ -173,6 +181,13 @@ function CategoryPage({similar, candidateGroups, exactDuplicateGroups, burstGrou
           <Text style={styles.candidateIntroDesc}>已确认组通过 SHA-256 内容哈希；待校验组仍在等待文件读取或校验。</Text>
         </View>
       </View>
+      {selectedCount>0?<View style={styles.selectionBar}>
+        <View style={{flex:1}}>
+          <Text style={styles.selectionTitle}>已标记 {selectedCount} 张照片</Text>
+          <Text style={styles.selectionHint}>仅用于本次复核，不会删除或修改原图</Text>
+        </View>
+        <Pressable onPress={()=>setSelectedIds([])} style={styles.clearSelection}><Text style={styles.clearSelectionText}>清空</Text></Pressable>
+      </View>:null}
       {exactDuplicateGroups.map((group)=><View key={group.key} style={styles.candidateCard}>
         <View style={styles.candidateHeader}>
           <View style={{flex:1}}>
@@ -200,7 +215,7 @@ function CategoryPage({similar, candidateGroups, exactDuplicateGroups, burstGrou
         <Text style={styles.candidateFoot}>文件属性相同 · 尚未比较实际图片内容</Text>
       </View>)}
       <Pressable onPress={onScan} style={styles.rescanButton}><ScanLine size={17} color={c.brand}/><Text style={styles.rescanText}>重新扫描相册</Text></Pressable>
-      <View style={styles.infoCard}><CircleHelp size={18} color={c.secondary}/><Text style={styles.infoText}>文件大小和尺寸只能用于筛选候选；必须经过内容哈希校验才能确认完全重复。</Text></View>
+      <View style={styles.infoCard}><CircleHelp size={18} color={c.secondary}/><Text style={styles.infoText}>文件大小和尺寸只能用于筛选候选；必须经过内容哈希校验才能确认完全重复。照片选择目前仅用于复核标记，删除功能将在安全删除流程完成后开放。</Text></View>
     </> : <>
       <View style={styles.emptyPanel}>
         <View style={styles.emptyArt}><ScanSearch size={42} color={c.brand}/><View style={styles.emptySpark}><Sparkles size={17} color="#A37AD0"/></View></View>
@@ -327,6 +342,14 @@ const styles=StyleSheet.create({
   pendingPill:{backgroundColor:c.amber,borderRadius:20,paddingHorizontal:10,paddingVertical:6},
   pendingPillText:{fontSize:10,fontWeight:"800",color:c.amberInk},
   candidatePhotos:{flexDirection:"row",gap:7},
+  selectablePhoto:{flex:1,position:"relative"},
+  photoSelectButton:{position:"absolute",top:6,right:6,width:28,height:28,borderRadius:14,backgroundColor:"rgba(20,25,35,.48)",alignItems:"center",justifyContent:"center",borderWidth:1,borderColor:"rgba(255,255,255,.8)"},
+  photoSelectButtonActive:{backgroundColor:c.brand,borderColor:c.brand},
+  selectionBar:{flexDirection:"row",alignItems:"center",backgroundColor:"#EEF1FF",borderRadius:16,padding:13,marginBottom:13},
+  selectionTitle:{fontSize:13,fontWeight:"800",color:c.brand},
+  selectionHint:{fontSize:10,color:c.secondary,marginTop:4},
+  clearSelection:{paddingHorizontal:13,paddingVertical:8,borderRadius:11,backgroundColor:"#FFFFFF"},
+  clearSelectionText:{fontSize:11,fontWeight:"700",color:c.brand},
   candidateThumb:{flex:1,height:104,borderRadius:11,backgroundColor:c.surfaceMuted},
   candidateFoot:{fontSize:10,color:c.muted,marginTop:10},
   previewOverlay:{flex:1,backgroundColor:"rgba(10,15,25,.96)",paddingTop:54,paddingHorizontal:18,paddingBottom:30},
