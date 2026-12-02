@@ -285,6 +285,7 @@ export function usePhotoLibrary() {
             processed += 1;
             setVisualProgress(processed);
           } catch (e) {
+            if (visualRun.current !== runId) break;
             failedCount += 1;
             const message = e instanceof Error ? e.message : "无法读取该照片的视觉特征。";
             await markPerceptualHashError(photo.id, message);
