@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as MediaLibrary from "expo-media-library";
 import { File } from "expo-file-system";
+import * as Crypto from "expo-crypto";
 import {
   getExactDuplicateGroups,
   getLastCompletedScanId,
@@ -152,7 +153,9 @@ export function usePhotoLibrary() {
           for (const photo of pending) {
             if (scanRun.current !== runId) break;
             try {
-              const digest = await new File(photo.uri).digest("SHA-256");
+              const bytes = await new File(photo.uri).bytes();
+              const digestBuffer = await Crypto.digest(Crypto.CryptoDigestAlgorithm.SHA256, bytes);
+              const digest = Array.from(new Uint8Array(digestBuffer), (value) => value.toString(16).padStart(2, "0")).join("");
               await saveContentHash(photo.id, digest);
               processed += 1;
               setHashingCount(processed);
