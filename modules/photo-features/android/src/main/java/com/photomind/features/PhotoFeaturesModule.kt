@@ -24,9 +24,11 @@ class PhotoFeaturesModule : Module() {
     val uri = Uri.parse(uriString)
 
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    context.contentResolver.openInputStream(uri)?.use { input ->
+    val boundsStream = context.contentResolver.openInputStream(uri)
+      ?: throw IllegalArgumentException("Unable to open the selected photo.")
+    boundsStream.use { input ->
       BitmapFactory.decodeStream(input, null, bounds)
-    } ?: throw IllegalArgumentException("Unable to open the selected photo.")
+    }
 
     if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
       throw IllegalArgumentException("The selected photo has invalid image dimensions.")
