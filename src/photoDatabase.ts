@@ -335,7 +335,7 @@ export async function getBurstCandidateGroups(scanId: string): Promise<BurstCand
       const sameSequence = current.length > 0
         && row.width === currentWidth
         && row.height === currentHeight
-        && row.creationTime - previousTime <= maxGapMs;
+        && row.creationTime - previousTime <= (row.creationTime > 100_000_000_000 ? maxGapMs : maxGapMs / 1000);
 
       if (!sameSequence) {
         finishGroup();
