@@ -15,7 +15,7 @@
 2. Exclude unsupported / unavailable assets and report partial access.
 3. Group candidates by file size and pixel dimensions; these buckets are not proof of equality.
 4. Compute local SHA-256 content hashes for metadata candidates and confirm only matching digests.
-5. Generate lightweight perceptual signatures from thumbnails.
+5. Generate lightweight perceptual signatures with the Android-only Kotlin `PhotoFeatures` module (32 × 32 grayscale downscale + 8 × 8 low-frequency DCT).
 6. Build similarity groups with conservative thresholds.
 7. Present groups for human review; do not infer deletion consent.
 
@@ -27,6 +27,12 @@
 - Avoid decoding full-resolution images for every asset.
 - Persist progress and hashes to avoid rescanning unchanged media.
 - Consider charging / thermal state for long scans.
+
+## Perceptual signatures
+
+- A local Kotlin Expo Module now computes a 64-bit DCT perceptual signature from an image URI without uploading or modifying the source image.
+- SQLite helpers are present for persisting and retrieving unprocessed signatures; the scanner does not yet invoke the module or build similarity groups.
+- See [perceptual hash implementation](PERCEPTUAL_HASH.md).
 
 ## Android media removal
 
