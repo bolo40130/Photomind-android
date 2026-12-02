@@ -12,7 +12,7 @@ A local Android Expo Module named `PhotoFeatures` exposes `computePerceptualHash
 6. Uses the median of the 63 AC coefficients as the threshold and serializes the 64 comparison bits as a 16-character hexadecimal signature.
 7. Recycles temporary bitmaps after processing.
 
-The implementation processes one URI per native call. It does not upload images or write to the source files.
+The implementation processes one URI per native call. It does not upload images or write to the source files. The app now stores each signature in SQLite, exposes user-triggered batches with cancellation, and groups signatures with a BK-tree search using a default Hamming-distance threshold of 8. Groups are presented as similarity suggestions, not duplicate confirmations.
 
 ## Important boundaries
 
@@ -25,7 +25,7 @@ The implementation processes one URI per native call. It does not upload images 
 ## Planned next steps
 
 1. Persist the signature in the existing SQLite `perceptual_hash` column.
-2. Add resumable, bounded background batches with cancellation and progress.
-3. Group signatures using Hamming distance with a conservative threshold and a bounded candidate strategy.
-4. Present results as similarity suggestions, never as confirmed duplicates.
-5. Validate false-positive/false-negative behavior on a representative local photo set during final acceptance.
+2. Validate batch resume behavior and cancellation on device.
+3. Tune the Hamming-distance threshold and grouping strategy against a representative photo set.
+4. Normalize EXIF orientation and evaluate crops / rotations / edits.
+5. Present results as similarity suggestions, never as confirmed duplicates.
