@@ -12,6 +12,7 @@ import {
 } from "lucide-react-native";
 import { colors as c } from "./src/theme";
 import { usePhotoLibrary } from "./src/usePhotoLibrary";
+import type { MetadataCandidateGroup } from "./src/photoDatabase";
 
 type Tab = "首页" | "重复照片" | "相似照片" | "设置";
 
@@ -96,10 +97,39 @@ function Home({navigate, photoCount, photos, scanning, scannedCount, error, perm
   </ScrollView>;
 }
 
-function CategoryPage({similar}:{similar:boolean}) {
+function formatBytes(bytes:number) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function CategoryPage({similar, candidateGroups, onScan}:{similar:boolean;candidateGroups:MetadataCandidateGroup[];onScan:()=>void}) {
+  const hasCandidates = !similar && candidateGroups.length > 0;
   return <ScrollView contentContainerStyle={styles.content}>
-    <Header title={similar?"相似照片":"重复照片"} subtitle={similar?"挑选最满意的一张，整理相似与连拍照片":"确认完全重复的照片，安全释放空间"}/>
-    <View style={styles.emptyPanel}>
+    <Header title={similar?"相似照片":"重复照片"} subtitle={similar?"挑选最满意的一张，整理相似与连拍照片":"先筛选疑似重复项，再进行内容校验"}/>
+    {hasCandidates?<>
+      <View style={styles.candidateIntro}>
+        <View style={styles.candidateIntroIcon}><Copy size={20} color={c.brand}/></View>
+        <View style={{flex:1}}>
+          <Text style={styles.candidateIntroTitle}>发现 {candidateGroups.length} 组待校验候选</Text>
+          <Text style={styles.candidateIntroDesc}>这些照片文件大小和像素尺寸相同，还不能据此认定内容完全重复。</Text>
+        </View>
+      </View>
+      {candidateGroups.map((group)=><View key={group.key} style={styles.candidateCard}>
+        <View style={styles.candidateHeader}>
+          <View style={{flex:1}}>
+            <Text style={styles.candidateTitle}>{group.photos.length} 张候选照片</Text>
+            <Text style={styles.candidateMeta}>{group.width} × {group.height} · {formatBytes(group.fileSize)} / 张</Text>
+          </View>
+          <View style={styles.pendingPill}><Text style={styles.pendingPillText}>待校验</Text></View>
+        </View>
+        <View style={styles.candidatePhotos}>
+          {group.photos.slice(0,4).map((photo)=><Image key={photo.id} source={{uri:photo.uri}} style={styles.candidateThumb}/>)}
+        </View>
+        <Text style={styles.candidateFoot}>文件属性相同 · 尚未比较实际图片内容</Text>
+      </View>)}
+      <Pressable onPress={onScan} style={styles.rescanButton}><ScanLine size={17} color={c.brand}/><Text style={styles.rescanText}>重新扫描相册</Text></Pressable>
+    </>:<View style={styles.emptyPanel}>
       <View style={styles.emptyArt}><ScanSearch size={42} color={c.brand}/><View style={styles.emptySpark}><Sparkles size={17} color="#A37AD0"/></View></View>
       <Text style={styles.emptyTitle}>还没有扫描结果</Text>
       <Text style={styles.emptyDesc}>授权访问照片后，PhotoMind 会在本机分析图片，并把识别结果分组展示在这里。</Text>
@@ -110,7 +140,8 @@ function CategoryPage({similar}:{similar:boolean}) {
       </View>
       <View style={styles.localBadge}><ShieldCheck size={15} color={c.mintInk}/><Text style={styles.localBadgeText}>本地分析 · 不上传照片</Text></View>
     </View>
-    <View style={styles.infoCard}><CircleHelp size={18} color={c.secondary}/><Text style={styles.infoText}>{similar?"相似照片只是整理建议，不代表内容完全相同。":"只有内容哈希一致的文件才会被标记为完全重复。"}</Text></View>
+    <View style={styles.infoCard}><CircleHelp size={18} color={c.secondary}/><Text style={styles.infoText}>{similar?"相似照片只是整理建议，不代表内容完全相同。":"文件大小和尺寸只能用于筛选候选；未来必须经过内容哈希校验才能确认完全重复。"}</Text></View>{hasCandidates?null:<View style={{height:1}}/>}
+    </>{/* category results / empty state */}
   </ScrollView>;
 }
 
@@ -143,7 +174,7 @@ export default function App() {
   return <SafeAreaView style={styles.safe} edges={["top","left","right"]}>
     <StatusBar barStyle="dark-content" backgroundColor={c.background}/>
     <View style={{flex:1}}>
-      {tab==="首页"?<Home navigate={setTab} photoCount={library.totalCount} photos={library.photos} scanning={library.scanning} scannedCount={library.scannedCount} error={library.error} permission={library.permission} onScan={library.scan} onCancel={library.cancelScan}/>:tab==="重复照片"?<CategoryPage similar={false}/>:tab==="相似照片"?<CategoryPage similar={true}/>:<SettingsPage/>}
+      {tab==="首页"?<Home navigate={setTab} photoCount={library.totalCount} photos={library.photos} scanning={library.scanning} scannedCount={library.scannedCount} error={library.error} permission={library.permission} onScan={library.scan} onCancel={library.cancelScan}/>:tab==="重复照片"?<CategoryPage similar={false} candidateGroups={library.candidateGroups} onScan={library.scan}/>:tab==="相似照片"?<CategoryPage similar={true} candidateGroups={[]} onScan={library.scan}/>:<SettingsPage/>}
     </View>
     <View style={styles.tabBar}>{tabs.map(t=><Pressable key={t.name} onPress={()=>setTab(t.name)} style={styles.tabItem}>
       <View style={[styles.tabIcon,tab===t.name&&styles.tabIconActive]}>{React.cloneElement(t.icon as React.ReactElement,{color:tab===t.name?c.brand:c.muted})}</View>
@@ -197,6 +228,21 @@ const styles=StyleSheet.create({
   errorNote:{fontSize:11,color:c.roseInk,marginTop:12,lineHeight:17},
   photoGrid:{flexDirection:"row",flexWrap:"wrap",gap:7,marginTop:8},
   photoThumb:{width:"31.5%",height:105,borderRadius:13,backgroundColor:c.surfaceMuted},
+  candidateIntro:{flexDirection:"row",alignItems:"center",gap:12,backgroundColor:c.brandSoft,borderRadius:18,padding:15,marginBottom:15},
+  candidateIntroIcon:{width:42,height:42,borderRadius:14,backgroundColor:"#FFFFFF",alignItems:"center",justifyContent:"center"},
+  candidateIntroTitle:{fontSize:14,fontWeight:"800",color:c.ink},
+  candidateIntroDesc:{fontSize:11,color:c.secondary,lineHeight:17,marginTop:4},
+  candidateCard:{backgroundColor:c.surface,borderRadius:19,padding:14,marginBottom:12,borderWidth:1,borderColor:"#EEF0F4"},
+  candidateHeader:{flexDirection:"row",alignItems:"center",marginBottom:12},
+  candidateTitle:{fontSize:14,fontWeight:"800",color:c.ink},
+  candidateMeta:{fontSize:11,color:c.secondary,marginTop:4},
+  pendingPill:{backgroundColor:c.amber,borderRadius:20,paddingHorizontal:10,paddingVertical:6},
+  pendingPillText:{fontSize:10,fontWeight:"800",color:c.amberInk},
+  candidatePhotos:{flexDirection:"row",gap:7},
+  candidateThumb:{flex:1,height:104,borderRadius:11,backgroundColor:c.surfaceMuted},
+  candidateFoot:{fontSize:10,color:c.muted,marginTop:10},
+  rescanButton:{flexDirection:"row",alignItems:"center",justifyContent:"center",gap:8,padding:14,borderRadius:15,backgroundColor:c.brandSoft,marginTop:4,marginBottom:14},
+  rescanText:{fontSize:12,fontWeight:"800",color:c.brand},
   emptyPanel:{backgroundColor:c.surface,borderRadius:25,padding:22,alignItems:"center",borderWidth:1,borderColor:"#EEF0F4"},
   emptyArt:{width:94,height:94,borderRadius:30,backgroundColor:c.brandSoft,alignItems:"center",justifyContent:"center",marginTop:12,marginBottom:21},
   emptySpark:{position:"absolute",right:9,top:8,width:29,height:29,borderRadius:12,backgroundColor:"#FFFFFF",alignItems:"center",justifyContent:"center"},
