@@ -71,6 +71,12 @@ export async function savePhotoBatch(photos: LocalPhoto[], scanId: string) {
             OR photos.width != excluded.width
             OR photos.height != excluded.height
           THEN NULL ELSE photos.content_hash END,
+        perceptual_hash = CASE
+          WHEN photos.modification_time != excluded.modification_time
+            OR photos.file_size IS NOT excluded.file_size
+            OR photos.width != excluded.width
+            OR photos.height != excluded.height
+          THEN NULL ELSE photos.perceptual_hash END,
         modification_time = excluded.modification_time,
         file_size = excluded.file_size,
         indexed_at = excluded.indexed_at,
