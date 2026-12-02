@@ -97,6 +97,9 @@ export function usePhotoLibrary() {
     setHashing(false);
     setHashingCount(0);
     setError(null);
+    setSimilarityGroups([]);
+    setVisualProgress(0);
+    setVisualError(null);
     setPhotos([]);
     setTotalCount(null);
     setScannedCount(0);
@@ -174,14 +177,16 @@ export function usePhotoLibrary() {
         }
         await setLastCompletedScanId(scanId);
         setActiveScanId(scanId);
-        const [initialCandidates, initialExact, initialBursts] = await Promise.all([
+        const [initialCandidates, initialExact, initialBursts, initialPerceptualPhotos] = await Promise.all([
           getMetadataDuplicateCandidates(scanId),
           getExactDuplicateGroups(scanId),
-          getBurstCandidateGroups(scanId)
+          getBurstCandidateGroups(scanId),
+          getPerceptualHashPhotos(scanId)
         ]);
         setCandidateGroups(initialCandidates);
         setExactDuplicateGroups(initialExact);
         setBurstGroups(initialBursts);
+        setSimilarityGroups(buildPerceptualGroups(initialPerceptualPhotos));
 
         setHashing(true);
         let processed = 0;
@@ -237,7 +242,13 @@ export function usePhotoLibrary() {
 
   const analyzeVisualSimilarity = useCallback(async () => {
     const runId = ++visualRun.current;
-    const scanId = activeScanId ?? await getLastCompletedScanId();
+    let scanId = activeScanId;
+    try {
+      if (!scanId) scanId = await getLastCompletedScanId();
+    } catch {
+      setVisualError("无法读取本地扫描索引，请先重新扫描相册。");
+      return;
+    }
     if (!scanId) {
       setVisualError("请先完成一次相册扫描，再开始视觉相似分析。");
       return;
