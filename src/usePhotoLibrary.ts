@@ -1,6 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as MediaLibrary from "expo-media-library";
-import { getMetadataDuplicateCandidates, removeStaleIndexedPhotos, savePhotoBatch, type MetadataCandidateGroup } from "./photoDatabase";
+import { File } from "expo-file-system";
+import {
+  getExactDuplicateGroups,
+  getLastCompletedScanId,
+  getMetadataDuplicateCandidates,
+  getUnhashedCandidatePhotos,
+  removeStaleIndexedPhotos,
+  saveContentHash,
+  savePhotoBatch,
+  setLastCompletedScanId,
+  type MetadataCandidateGroup
+} from "./photoDatabase";
 
 export type LocalPhoto = {
   id: string;
@@ -9,10 +20,12 @@ export type LocalPhoto = {
   width: number;
   height: number;
   creationTime: number;
+  modificationTime: number;
   fileSize?: number;
 };
 
 const PAGE_SIZE = 100;
+const HASH_BATCH_SIZE = 40;
 
 export function usePhotoLibrary() {
   const [permission, setPermission] = useState<"unknown" | "granted" | "limited" | "denied">("unknown");
@@ -20,27 +33,47 @@ export function usePhotoLibrary() {
   const [totalCount, setTotalCount] = useState<number | null>(null);
   const [scannedCount, setScannedCount] = useState(0);
   const [scanning, setScanning] = useState(false);
+  const [hashing, setHashing] = useState(false);
+  const [hashingCount, setHashingCount] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [candidateGroups, setCandidateGroups] = useState<MetadataCandidateGroup[]>([]);
+  const [exactDuplicateGroups, setExactDuplicateGroups] = useState<MetadataCandidateGroup[]>([]);
+  const [activeScanId, setActiveScanId] = useState<string | null>(null);
   const scanRun = useRef(0);
 
   useEffect(() => {
     let active = true;
-    getMetadataDuplicateCandidates()
-      .then((groups) => { if (active) setCandidateGroups(groups); })
-      .catch(() => { /* An empty or unavailable local index should not block app startup. */ });
+    getLastCompletedScanId()
+      .then(async (scanId) => {
+        if (!scanId) return;
+        const [candidates, exact] = await Promise.all([
+          getMetadataDuplicateCandidates(scanId),
+          getExactDuplicateGroups(scanId)
+        ]);
+        if (active) {
+          setActiveScanId(scanId);
+          setCandidateGroups(candidates);
+          setExactDuplicateGroups(exact);
+        }
+      })
+      .catch(() => {
+        // A missing or unavailable local index must not block app startup.
+      });
     return () => { active = false; };
   }, []);
 
   const cancelScan = useCallback(() => {
     scanRun.current += 1;
     setScanning(false);
+    setHashing(false);
   }, []);
 
   const scan = useCallback(async () => {
     const runId = ++scanRun.current;
     const scanId = `${runId}-${Date.now()}`;
     setScanning(true);
+    setHashing(false);
+    setHashingCount(0);
     setError(null);
     setPhotos([]);
     setTotalCount(null);
@@ -81,6 +114,7 @@ export function usePhotoLibrary() {
           width: asset.width,
           height: asset.height,
           creationTime: asset.creationTime,
+          modificationTime: asset.modificationTime,
           fileSize: asset.fileSize
         }));
 
@@ -100,20 +134,59 @@ export function usePhotoLibrary() {
         cursor = page.endCursor;
         hasNextPage = page.hasNextPage && batch.length > 0;
       }
-      if (scanRun.current === runId) {
-        if (!hasNextPage && !indexWarningShown && response.accessPrivileges !== "limited") {
+
+      if (scanRun.current === runId && !hasNextPage && !indexWarningShown) {
+        if (response.accessPrivileges !== "limited") {
           await removeStaleIndexedPhotos(scanId);
         }
-        setCandidateGroups(await getMetadataDuplicateCandidates());
+        await setLastCompletedScanId(scanId);
+        setActiveScanId(scanId);
+
+        setHashing(true);
+        let processed = 0;
+        let hashFailed = false;
+        while (scanRun.current === runId && !hashFailed) {
+          const pending = await getUnhashedCandidatePhotos(scanId, HASH_BATCH_SIZE);
+          if (pending.length === 0) break;
+
+          for (const photo of pending) {
+            if (scanRun.current !== runId) break;
+            try {
+              const digest = await new File(photo.uri).digest("SHA-256");
+              await saveContentHash(photo.id, digest);
+              processed += 1;
+              setHashingCount(processed);
+            } catch {
+              setError("部分候选照片无法读取，未将其误判为重复。稍后可以重新扫描再试。");
+              hashFailed = true;
+              break;
+            }
+          }
+        }
+
+        if (scanRun.current === runId) {
+          const [candidates, exact] = await Promise.all([
+            getMetadataDuplicateCandidates(scanId),
+            getExactDuplicateGroups(scanId)
+          ]);
+          setCandidateGroups(candidates);
+          setExactDuplicateGroups(exact);
+        }
       }
     } catch (e) {
       if (scanRun.current === runId) {
-        setError(e instanceof Error ? e.message : "读取相册时出现未知错误。");
+        setError(e instanceof Error ? e.message : "读取或校验照片时出现未知错误。");
       }
     } finally {
-      if (scanRun.current === runId) setScanning(false);
+      if (scanRun.current === runId) {
+        setScanning(false);
+        setHashing(false);
+      }
     }
   }, []);
 
-  return { permission, photos, totalCount, scannedCount, scanning, error, candidateGroups, scan, cancelScan };
+  return {
+    permission, photos, totalCount, scannedCount, scanning, hashing, hashingCount,
+    error, candidateGroups, exactDuplicateGroups, activeScanId, scan, cancelScan
+  };
 }
