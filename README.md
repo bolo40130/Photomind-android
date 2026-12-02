@@ -58,6 +58,7 @@ For native Android development, run `npx expo prebuild --platform android` follo
 - Added metadata-based duplicate candidate buckets using equal file size and pixel dimensions, followed by local SHA-256 file-content hashing to confirm exact matches.
 - Added separate result states for confirmed exact duplicates and candidates whose file content could not yet be checked, plus full-screen local previews.
 - Hashes are invalidated when modification time, file size, or pixel dimensions change; scan generations keep results scoped to the current accessible photo selection.
+- SHA-256 runs locally over one candidate file at a time; interrupted or unreadable files remain pending instead of being marked as duplicates.
 - Added candidate photo previews and scan-generation tracking. A completed full-library scan can prune stale index rows; partial-access scans never purge unseen records.
 - The home screen displays real local thumbnail previews from the indexed in-memory scan results.
 - Permission denial and read errors are surfaced in the UI.
