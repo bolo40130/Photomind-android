@@ -103,6 +103,11 @@ function formatBytes(bytes:number) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+function formatBurstDuration(startTime:number,endTime:number) {
+  const elapsed = Math.max(0,endTime-startTime);
+  return (startTime > 100_000_000_000 ? elapsed / 1000 : elapsed).toFixed(1);
+}
+
 function BurstPage({groups, onScan}:{groups:BurstCandidateGroup[];onScan:()=>void}) {
   const [selectedPhoto, setSelectedPhoto] = useState<MetadataCandidatePhoto | null>(null);
   return <ScrollView contentContainerStyle={styles.content}>
@@ -119,7 +124,7 @@ function BurstPage({groups, onScan}:{groups:BurstCandidateGroup[];onScan:()=>voi
         <View style={styles.candidateHeader}>
           <View style={{flex:1}}>
             <Text style={styles.candidateTitle}>{group.photos.length} 张连续拍摄候选</Text>
-            <Text style={styles.candidateMeta}>{group.width} × {group.height} · {(Math.max(0,group.endTime-group.startTime)/1000).toFixed(1)} 秒内</Text>
+            <Text style={styles.candidateMeta}>{group.width} × {group.height} · {formatBurstDuration(group.startTime,group.endTime)} 秒内</Text>
           </View>
           <View style={styles.pendingPill}><Text style={styles.pendingPillText}>时间线索</Text></View>
         </View>
