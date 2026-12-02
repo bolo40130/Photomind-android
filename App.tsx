@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import {
   View, Text, StyleSheet, ScrollView, Pressable, StatusBar,
-  Image, ActivityIndicator
+  Image, ActivityIndicator, Modal
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
@@ -12,7 +12,7 @@ import {
 } from "lucide-react-native";
 import { colors as c } from "./src/theme";
 import { usePhotoLibrary } from "./src/usePhotoLibrary";
-import type { MetadataCandidateGroup } from "./src/photoDatabase";
+import type { MetadataCandidateGroup, MetadataCandidatePhoto } from "./src/photoDatabase";
 
 type Tab = "首页" | "重复照片" | "相似照片" | "设置";
 
@@ -104,6 +104,7 @@ function formatBytes(bytes:number) {
 }
 
 function CategoryPage({similar, candidateGroups, onScan}:{similar:boolean;candidateGroups:MetadataCandidateGroup[];onScan:()=>void}) {
+  const [selectedPhoto, setSelectedPhoto] = useState<MetadataCandidatePhoto | null>(null);
   const hasCandidates = !similar && candidateGroups.length > 0;
   return <ScrollView contentContainerStyle={styles.content}>
     <Header title={similar?"相似照片":"重复照片"} subtitle={similar?"挑选最满意的一张，整理相似与连拍照片":"先筛选疑似重复项，再进行内容校验"}/>
@@ -144,6 +145,19 @@ function CategoryPage({similar, candidateGroups, onScan}:{similar:boolean;candid
       </View>
       <View style={styles.infoCard}><CircleHelp size={18} color={c.secondary}/><Text style={styles.infoText}>{similar?"相似照片只是整理建议，不代表内容完全相同。":"文件大小和尺寸只能用于筛选候选；未来必须经过内容哈希校验才能确认完全重复。"}</Text></View>
     </>}
+    <Modal visible={selectedPhoto !== null} transparent animationType="fade" onRequestClose={()=>setSelectedPhoto(null)}>
+      <View style={styles.previewOverlay}>
+        <View style={styles.previewHeader}>
+          <View style={{flex:1}}>
+            <Text style={styles.previewTitle} numberOfLines={1}>{selectedPhoto?.filename ?? "照片预览"}</Text>
+            <Text style={styles.previewMeta}>{selectedPhoto? `${selectedPhoto.width} × ${selectedPhoto.height} · ${formatBytes(selectedPhoto.fileSize)}` : ""}</Text>
+          </View>
+          <Pressable onPress={()=>setSelectedPhoto(null)} style={styles.previewClose}><Text style={styles.previewCloseText}>关闭</Text></Pressable>
+        </View>
+        {selectedPhoto?<Image source={{uri:selectedPhoto.uri}} resizeMode="contain" style={styles.previewImage}/>:null}
+        <Text style={styles.previewHint}>候选照片预览 · 尚未确认是否重复</Text>
+      </View>
+    </Modal>
   </ScrollView>;
 }
 
@@ -243,6 +257,14 @@ const styles=StyleSheet.create({
   candidatePhotos:{flexDirection:"row",gap:7},
   candidateThumb:{flex:1,height:104,borderRadius:11,backgroundColor:c.surfaceMuted},
   candidateFoot:{fontSize:10,color:c.muted,marginTop:10},
+  previewOverlay:{flex:1,backgroundColor:"rgba(10,15,25,.96)",paddingTop:54,paddingHorizontal:18,paddingBottom:30},
+  previewHeader:{flexDirection:"row",alignItems:"center",gap:12},
+  previewTitle:{fontSize:14,fontWeight:"800",color:"#FFFFFF"},
+  previewMeta:{fontSize:11,color:"#C3CAD5",marginTop:4},
+  previewClose:{paddingHorizontal:14,paddingVertical:9,borderRadius:12,backgroundColor:"rgba(255,255,255,.15)"},
+  previewCloseText:{fontSize:12,color:"#FFFFFF",fontWeight:"700"},
+  previewImage:{flex:1,width:"100%",marginTop:18},
+  previewHint:{fontSize:11,color:"#C3CAD5",textAlign:"center",marginTop:12},
   rescanButton:{flexDirection:"row",alignItems:"center",justifyContent:"center",gap:8,padding:14,borderRadius:15,backgroundColor:c.brandSoft,marginTop:4,marginBottom:14},
   rescanText:{fontSize:12,fontWeight:"800",color:c.brand},
   emptyPanel:{backgroundColor:c.surface,borderRadius:25,padding:22,alignItems:"center",borderWidth:1,borderColor:"#EEF0F4"},
