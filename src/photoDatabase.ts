@@ -28,14 +28,6 @@ async function getDatabase() {
           state_key TEXT PRIMARY KEY NOT NULL,
           state_value TEXT NOT NULL
         );
-        CREATE INDEX IF NOT EXISTS photos_size_dimensions
-          ON photos(file_size, width, height);
-        CREATE INDEX IF NOT EXISTS photos_creation_time
-          ON photos(creation_time);
-        CREATE INDEX IF NOT EXISTS photos_scan_id
-          ON photos(last_seen_scan_id);
-        CREATE INDEX IF NOT EXISTS photos_perceptual_hash
-          ON photos(last_seen_scan_id, perceptual_hash);
       `);
       const columns = await db.getAllAsync<{ name: string }>("PRAGMA table_info(photos)");
       if (!columns.some((column) => column.name === "last_seen_scan_id")) {
@@ -47,6 +39,16 @@ async function getDatabase() {
       if (!columns.some((column) => column.name === "perceptual_hash")) {
         await db.execAsync("ALTER TABLE photos ADD COLUMN perceptual_hash TEXT");
       }
+      await db.execAsync(`
+        CREATE INDEX IF NOT EXISTS photos_size_dimensions
+          ON photos(file_size, width, height);
+        CREATE INDEX IF NOT EXISTS photos_creation_time
+          ON photos(creation_time);
+        CREATE INDEX IF NOT EXISTS photos_scan_id
+          ON photos(last_seen_scan_id);
+        CREATE INDEX IF NOT EXISTS photos_perceptual_hash
+          ON photos(last_seen_scan_id, perceptual_hash);
+      `);
       return db;
     })();
   }
