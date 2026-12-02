@@ -10,6 +10,8 @@ import {
   getPerceptualHashPhotos,
   getUnhashedCandidatePhotos,
   getUnhashedPerceptualPhotos,
+  markPerceptualHashError,
+  resetPerceptualHashErrors,
   removeStaleIndexedPhotos,
   saveContentHash,
   savePerceptualHash,
@@ -18,7 +20,7 @@ import {
   type BurstCandidateGroup,
   type MetadataCandidateGroup
 } from "./photoDatabase";
-import { computePerceptualHash } from "../modules/photo-features/src";
+import { computePerceptualHash, isPerceptualHashAvailable } from "../modules/photo-features/src";
 import { buildPerceptualGroups, type PerceptualCandidateGroup } from "./perceptualGroups";
 
 export type LocalPhoto = {
@@ -254,14 +256,20 @@ export function usePhotoLibrary() {
       return;
     }
 
+    if (!isPerceptualHashAvailable()) {
+      setVisualError("当前安装包未包含 PhotoMind 本地视觉分析模块，需要在最终 Android 安装包中集成后才能使用。");
+      return;
+    }
+
     setVisualAnalyzing(true);
     setVisualProgress(0);
     setVisualError(null);
     let processed = 0;
-    let failed = false;
+    let failedCount = 0;
 
     try {
-      while (visualRun.current === runId && !failed) {
+      await resetPerceptualHashErrors(scanId);
+      while (visualRun.current === runId) {
         const pending = await getUnhashedPerceptualPhotos(scanId, 20);
         if (pending.length === 0) break;
 
@@ -276,9 +284,9 @@ export function usePhotoLibrary() {
             processed += 1;
             setVisualProgress(processed);
           } catch (e) {
-            failed = true;
-            setVisualError(e instanceof Error ? e.message : "视觉特征计算失败，稍后可以继续。");
-            break;
+            failedCount += 1;
+            const message = e instanceof Error ? e.message : "无法读取该照片的视觉特征。";
+            await markPerceptualHashError(photo.id, message);
           }
         }
       }
@@ -286,6 +294,9 @@ export function usePhotoLibrary() {
       if (visualRun.current === runId) {
         const indexedPhotos = await getPerceptualHashPhotos(scanId);
         setSimilarityGroups(buildPerceptualGroups(indexedPhotos));
+        if (failedCount > 0) {
+          setVisualError(`${failedCount} 张照片无法生成视觉特征，已跳过其余分析仍会继续。再次开始可重试这些照片。`);
+        }
       }
     } catch (e) {
       if (visualRun.current === runId) {
