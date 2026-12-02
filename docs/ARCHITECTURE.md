@@ -28,6 +28,12 @@
 - Persist progress and hashes to avoid rescanning unchanged media.
 - Consider charging / thermal state for long scans.
 
+## Android media removal
+
+- Preferred Android 11+ path: a local Kotlin Expo Module calls `MediaStore.createTrashRequest()` for only the explicitly selected URIs and reports success only after the system consent result.
+- Older Android versions require a recoverable permission flow where supported; otherwise the action stays unavailable rather than falling back to permanent deletion.
+- See [Android recoverable trash design](ANDROID_MEDIA_TRASH.md).
+
 ## Technical validation gates
 
 Before choosing Expo managed or prebuild/bare:
