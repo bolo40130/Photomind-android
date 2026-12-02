@@ -7,7 +7,7 @@ export type PerceptualPhoto = MetadataCandidatePhoto & {
 export type PerceptualCandidateGroup = {
   key: string;
   photos: MetadataCandidatePhoto[];
-  maxPairDistance: number;
+  maxRepresentativeDistance: number;
 };
 
 type HashNode = {
@@ -118,20 +118,16 @@ export function buildPerceptualGroups(
   for (const indices of components.values()) {
     if (indices.length < 2) continue;
     const members = indices.map((index) => photos[index]);
-    let maxPairDistance = 0;
-    for (let left = 0; left < members.length; left += 1) {
-      for (let right = left + 1; right < members.length; right += 1) {
-        maxPairDistance = Math.max(
-          maxPairDistance,
-          hammingDistance(members[left].perceptualHash, members[right].perceptualHash)
-        );
-      }
-    }
+    const representativeHash = members[0].perceptualHash;
+    const maxRepresentativeDistance = members.reduce(
+      (maximum, photo) => Math.max(maximum, hammingDistance(representativeHash, photo.perceptualHash)),
+      0
+    );
     members.sort((left, right) => right.creationTime - left.creationTime);
     groups.push({
       key: `phash-${members[0].id}`,
       photos: members.map(({ perceptualHash: _hash, ...photo }) => photo),
-      maxPairDistance
+      maxRepresentativeDistance
     });
   }
 
