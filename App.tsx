@@ -132,7 +132,7 @@ function BurstPage({groups, onScan}:{groups:BurstCandidateGroup[];onScan:()=>voi
           {group.photos.slice(0,4).map((photo)=><View key={photo.id} style={styles.selectablePhoto}>
             <Pressable onPress={()=>setSelectedPhoto(photo)}><Image source={{uri:photo.uri}} style={styles.candidateThumb}/></Pressable>
             <Pressable onPress={()=>toggleSelected(photo.id)} style={[styles.photoSelectButton,selectedIds.includes(photo.id)&&styles.photoSelectButtonActive]}>
-              <CheckCircle2 size={20} color={selectedIds.includes(photo.id)?"#FFFFFF":"#FFFFFF"}/>
+              <CheckCircle2 size={20} color={selectedIds.includes(photo.id)?c.brand:"#FFFFFF"} fill={selectedIds.includes(photo.id)?"#FFFFFF":"transparent"}/>
             </Pressable>
           </View>)}
         </View>
@@ -197,7 +197,12 @@ function CategoryPage({similar, candidateGroups, exactDuplicateGroups, burstGrou
           <View style={styles.confirmedPill}><Text style={styles.confirmedPillText}>内容已确认</Text></View>
         </View>
         <View style={styles.candidatePhotos}>
-          {group.photos.slice(0,4).map((photo)=><Pressable key={photo.id} onPress={()=>setSelectedPhoto(photo)} style={{flex:1}}><Image source={{uri:photo.uri}} style={styles.candidateThumb}/></Pressable>)}
+          {group.photos.slice(0,4).map((photo)=><View key={photo.id} style={styles.selectablePhoto}>
+            <Pressable onPress={()=>setSelectedPhoto(photo)}><Image source={{uri:photo.uri}} style={styles.candidateThumb}/></Pressable>
+            <Pressable onPress={()=>toggleSelected(photo.id)} style={[styles.photoSelectButton,selectedIds.includes(photo.id)&&styles.photoSelectButtonActive]}>
+              <CheckCircle2 size={20} color={selectedIds.includes(photo.id)?c.brand:"#FFFFFF"} fill={selectedIds.includes(photo.id)?"#FFFFFF":"transparent"}/>
+            </Pressable>
+          </View>)}
         </View>
         <Text style={styles.candidateFoot}>SHA-256 内容哈希一致 · 仅供检查，尚未删除</Text>
       </View>)}
