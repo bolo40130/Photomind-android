@@ -6,7 +6,7 @@
 - **Media access:** Android media-library adapter; permission and deletion behavior isolated behind an interface.
 - **Indexing:** incremental scan coordinator; persist media IDs, dimensions, timestamps, size, and derived hashes.
 - **Detection:** exact-content hashing first; perceptual similarity as a separate confidence-scored pass.
-- **Review:** groups and candidate decisions; user actions are explicit and auditable in local state.
+- **Review:** groups and candidate decisions; user actions are explicit and auditable in local state. The current duplicate screen has temporary per-photo review marks for displayed thumbnails, with a count and clear action; this is not deletion consent and is not persisted.
 - **Storage:** local database for scan index and preferences; never store copies of user photos.
 
 ## Detection pipeline
