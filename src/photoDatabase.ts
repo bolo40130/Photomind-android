@@ -34,6 +34,8 @@ async function getDatabase() {
           ON photos(creation_time);
         CREATE INDEX IF NOT EXISTS photos_scan_id
           ON photos(last_seen_scan_id);
+        CREATE INDEX IF NOT EXISTS photos_perceptual_hash
+          ON photos(last_seen_scan_id, perceptual_hash);
       `);
       const columns = await db.getAllAsync<{ name: string }>("PRAGMA table_info(photos)");
       if (!columns.some((column) => column.name === "last_seen_scan_id")) {
