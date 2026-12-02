@@ -42,6 +42,9 @@ async function getDatabase() {
       if (!columns.some((column) => column.name === "modification_time")) {
         await db.execAsync("ALTER TABLE photos ADD COLUMN modification_time INTEGER NOT NULL DEFAULT 0");
       }
+      if (!columns.some((column) => column.name === "perceptual_hash")) {
+        await db.execAsync("ALTER TABLE photos ADD COLUMN perceptual_hash TEXT");
+      }
       return db;
     })();
   }
