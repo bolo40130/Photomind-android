@@ -7,7 +7,7 @@ A private Android photo organizer that scans the device photo library locally, g
 - Request only the Android photo/media permissions required by the OS version.
 - Read media metadata and thumbnails locally.
 - Detect exact duplicates. Use size and metadata as a prefilter, then a strong content hash to confirm equality. Current implementation first creates metadata candidates, then hashes candidate file contents locally with SHA-256 before marking an exact duplicate group as confirmed.
-- Detect visually similar images with a tunable perceptual-hash / lightweight-feature pipeline.
+- Detect visually similar images with a tunable perceptual-hash / lightweight-feature pipeline. The Android-native DCT signature generator is now scaffolded; batched indexing, grouping, thresholds, and review UX remain to be completed.
 - Group burst-like sequences using capture timestamps and visual similarity.
 - Categorize results by date, media type, and file size.
 - Display duplicate/similarity groups with previews and side-by-side comparison.
@@ -19,6 +19,7 @@ A private Android photo organizer that scans the device photo library locally, g
 - Photo metadata is indexed in a local SQLite database. A full-permission completed scan can remove stale index entries; limited-photo-access scans must preserve records for media that may simply be outside the granted selection.
 - Equal file size and pixel dimensions are candidate filters only. Candidate file bytes are read locally with Expo FileSystem and hashed with Expo Crypto SHA-256; only matching SHA-256 values are confirmed as exact duplicates.
 - Hashes are invalidated when indexed file metadata changes. Candidate and confirmed groups are scoped to the latest completed scan so a partial-access selection does not accidentally mix unseen older assets.
+- A local Android Kotlin module now computes a downscaled grayscale DCT perceptual signature; the scanner has not yet wired in batch generation or similarity grouping.
 - The current burst screen uses same-dimension photos captured within a short time window as candidates only. Perceptual image comparison is still pending; time proximity alone is not proof of visual similarity.
 
 ## Later scope (C)
