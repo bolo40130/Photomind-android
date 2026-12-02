@@ -13,8 +13,8 @@
 
 1. Enumerate accessible image assets and metadata.
 2. Exclude unsupported / unavailable assets and report partial access.
-3. Group candidates by file size and useful metadata.
-4. Group by file size and dimensions to produce candidate buckets only.\n5. Compute content hashes for exact duplicate confirmation.
+3. Group candidates by file size and pixel dimensions; these buckets are not proof of equality.
+4. Compute content hashes for exact duplicate confirmation.
 5. Generate lightweight perceptual signatures from thumbnails.
 6. Build similarity groups with conservative thresholds.
 7. Present groups for human review; do not infer deletion consent.
