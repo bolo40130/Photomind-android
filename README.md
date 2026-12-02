@@ -62,5 +62,6 @@ For native Android development, run `npx expo prebuild --platform android` follo
 - Added timestamp-based burst candidate grouping and scan-generation tracking. Burst groups use a conservative same-dimension / short-time-window heuristic and are not presented as visually confirmed matches. A completed full-library scan can prune stale index rows; partial-access scans never purge unseen records.
 - The home screen displays real local thumbnail previews from the indexed in-memory scan results.
 - Permission denial and read errors are surfaced in the UI.
-- Visual perceptual-similarity grouping, manual selection, and recoverable deletion are not implemented yet. Timestamp-based burst candidates are heuristic only. SHA-256 groups are confirmed exact matches; metadata-only groups remain unverified.
+- Added initial per-photo review marking on the duplicate-results screen for the displayed thumbnails in confirmed and pending groups, with a selected-count summary and clear-selection action. This is temporary UI review state only; it does not persist across app restarts and does not delete or modify media.
+- Visual perceptual-similarity grouping and Android recoverable deletion are not implemented yet. Timestamp-based burst candidates are heuristic only. SHA-256 groups are confirmed exact matches; metadata-only groups remain unverified.
 - Automated workflow checks are intentionally deferred until the final integration/merge, as requested. Do not trigger GitHub Actions validation during intermediate development.
