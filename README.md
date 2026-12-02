@@ -55,7 +55,9 @@ For native Android development, run `npx expo prebuild --platform android` follo
 - Added cursor-based pagination (100 assets per page) to enumerate the accessible photo library without a single oversized media query.
 - Added incremental UI updates, scan progress counts and a user-controlled stop action.
 - Added a private on-device SQLite index for photo metadata, with indexes for file size/dimensions and capture time; image files themselves are never copied into the database.
+- Added metadata-based duplicate candidate buckets using equal file size and pixel dimensions; these are explicitly labelled as unverified candidates, not confirmed duplicates.
+- Added candidate photo previews and scan-generation tracking. A completed full-library scan can prune stale index rows; partial-access scans never purge unseen records.
 - The home screen displays real local thumbnail previews from the indexed in-memory scan results.
 - Permission denial and read errors are surfaced in the UI.
-- This remains an indexing milestone: content hashing, duplicate/similarity grouping, persistent SQLite indexing, and deletion are not implemented yet.
+- Content hashing, perceptual similarity/burst grouping, manual selection, and recoverable deletion are not implemented yet. Metadata buckets are only a prefilter and must never be treated as proof of equality.
 - Automated workflow checks are intentionally deferred until the final integration/merge, as requested. Do not trigger GitHub Actions validation during intermediate development.
