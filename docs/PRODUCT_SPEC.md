@@ -17,7 +17,7 @@ A private Android photo organizer that scans the device photo library locally, g
 
 ## Implementation notes
 - Photo metadata is indexed in a local SQLite database. A full-permission completed scan can remove stale index entries; limited-photo-access scans must preserve records for media that may simply be outside the granted selection.
-- Equal file size and pixel dimensions are candidate filters only. Candidate files are hashed with the local Expo FileSystem digest API; only matching SHA-256 values are confirmed as exact duplicates.
+- Equal file size and pixel dimensions are candidate filters only. Candidate file bytes are read locally with Expo FileSystem and hashed with Expo Crypto SHA-256; only matching SHA-256 values are confirmed as exact duplicates.
 - Hashes are invalidated when indexed file metadata changes. Candidate and confirmed groups are scoped to the latest completed scan so a partial-access selection does not accidentally mix unseen older assets.
 - The current burst screen uses same-dimension photos captured within a short time window as candidates only. Perceptual image comparison is still pending; time proximity alone is not proof of visual similarity.
 
