@@ -112,8 +112,8 @@ function CategoryPage({similar, candidateGroups, exactDuplicateGroups, onScan}:{
       <View style={styles.candidateIntro}>
         <View style={styles.candidateIntroIcon}><Copy size={20} color={c.brand}/></View>
         <View style={{flex:1}}>
-          <Text style={styles.candidateIntroTitle}>发现 {candidateGroups.length} 组待校验候选</Text>
-          <Text style={styles.candidateIntroDesc}>这些照片文件大小和像素尺寸相同，还不能据此认定内容完全重复。</Text>
+          <Text style={styles.candidateIntroTitle}>已确认 {exactDuplicateGroups.length} 组 · 待校验 {candidateGroups.length} 组</Text>
+          <Text style={styles.candidateIntroDesc}>已确认组通过 SHA-256 内容哈希；待校验组仍在等待文件读取或校验。</Text>
         </View>
       </View>
       {exactDuplicateGroups.map((group)=><View key={group.key} style={styles.candidateCard}>
@@ -265,7 +265,9 @@ const styles=StyleSheet.create({
   candidateHeader:{flexDirection:"row",alignItems:"center",marginBottom:12},
   candidateTitle:{fontSize:14,fontWeight:"800",color:c.ink},
   candidateMeta:{fontSize:11,color:c.secondary,marginTop:4},
-  confirmedPill:{backgroundColor:c.mint,borderRadius:20,paddingHorizontal:10,paddingVertical:6},\n  confirmedPillText:{fontSize:10,fontWeight:"800",color:c.mintInk},\n  pendingPill:{backgroundColor:c.amber,borderRadius:20,paddingHorizontal:10,paddingVertical:6},
+  confirmedPill:{backgroundColor:c.mint,borderRadius:20,paddingHorizontal:10,paddingVertical:6},
+  confirmedPillText:{fontSize:10,fontWeight:"800",color:c.mintInk},
+  pendingPill:{backgroundColor:c.amber,borderRadius:20,paddingHorizontal:10,paddingVertical:6},
   pendingPillText:{fontSize:10,fontWeight:"800",color:c.amberInk},
   candidatePhotos:{flexDirection:"row",gap:7},
   candidateThumb:{flex:1,height:104,borderRadius:11,backgroundColor:c.surfaceMuted},
