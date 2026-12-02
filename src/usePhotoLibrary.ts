@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import * as MediaLibrary from "expo-media-library";
-import { savePhotoBatch } from "./photoDatabase";
+import { getMetadataDuplicateCandidates, savePhotoBatch, type MetadataCandidateGroup } from "./photoDatabase";
 
 export type LocalPhoto = {
   id: string;
@@ -21,6 +21,7 @@ export function usePhotoLibrary() {
   const [scannedCount, setScannedCount] = useState(0);
   const [scanning, setScanning] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [candidateGroups, setCandidateGroups] = useState<MetadataCandidateGroup[]>([]);
   const scanRun = useRef(0);
 
   const cancelScan = useCallback(() => {
@@ -89,6 +90,9 @@ export function usePhotoLibrary() {
         cursor = page.endCursor;
         hasNextPage = page.hasNextPage && batch.length > 0;
       }
+      if (scanRun.current === runId) {
+        setCandidateGroups(await getMetadataDuplicateCandidates());
+      }
     } catch (e) {
       if (scanRun.current === runId) {
         setError(e instanceof Error ? e.message : "读取相册时出现未知错误。");
@@ -98,5 +102,5 @@ export function usePhotoLibrary() {
     }
   }, []);
 
-  return { permission, photos, totalCount, scannedCount, scanning, error, scan, cancelScan };
+  return { permission, photos, totalCount, scannedCount, scanning, error, candidateGroups, scan, cancelScan };
 }
