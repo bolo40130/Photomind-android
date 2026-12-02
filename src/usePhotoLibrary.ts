@@ -7,14 +7,19 @@ import {
   getExactDuplicateGroups,
   getLastCompletedScanId,
   getMetadataDuplicateCandidates,
+  getPerceptualHashPhotos,
   getUnhashedCandidatePhotos,
+  getUnhashedPerceptualPhotos,
   removeStaleIndexedPhotos,
   saveContentHash,
+  savePerceptualHash,
   savePhotoBatch,
   setLastCompletedScanId,
   type BurstCandidateGroup,
   type MetadataCandidateGroup
 } from "./photoDatabase";
+import { computePerceptualHash } from "../modules/photo-features/src";
+import { buildPerceptualGroups, type PerceptualCandidateGroup } from "./perceptualGroups";
 
 export type LocalPhoto = {
   id: string;
@@ -42,24 +47,31 @@ export function usePhotoLibrary() {
   const [candidateGroups, setCandidateGroups] = useState<MetadataCandidateGroup[]>([]);
   const [exactDuplicateGroups, setExactDuplicateGroups] = useState<MetadataCandidateGroup[]>([]);
   const [burstGroups, setBurstGroups] = useState<BurstCandidateGroup[]>([]);
+  const [similarityGroups, setSimilarityGroups] = useState<PerceptualCandidateGroup[]>([]);
+  const [visualAnalyzing, setVisualAnalyzing] = useState(false);
+  const [visualProgress, setVisualProgress] = useState(0);
+  const [visualError, setVisualError] = useState<string | null>(null);
   const [activeScanId, setActiveScanId] = useState<string | null>(null);
   const scanRun = useRef(0);
+  const visualRun = useRef(0);
 
   useEffect(() => {
     let active = true;
     getLastCompletedScanId()
       .then(async (scanId) => {
         if (!scanId) return;
-        const [candidates, exact, bursts] = await Promise.all([
+        const [candidates, exact, bursts, perceptualPhotos] = await Promise.all([
           getMetadataDuplicateCandidates(scanId),
           getExactDuplicateGroups(scanId),
-          getBurstCandidateGroups(scanId)
+          getBurstCandidateGroups(scanId),
+          getPerceptualHashPhotos(scanId)
         ]);
         if (active) {
           setActiveScanId(scanId);
           setCandidateGroups(candidates);
           setExactDuplicateGroups(exact);
           setBurstGroups(bursts);
+          setSimilarityGroups(buildPerceptualGroups(perceptualPhotos));
         }
       })
       .catch(() => {
@@ -70,12 +82,16 @@ export function usePhotoLibrary() {
 
   const cancelScan = useCallback(() => {
     scanRun.current += 1;
+    visualRun.current += 1;
     setScanning(false);
     setHashing(false);
+    setVisualAnalyzing(false);
   }, []);
 
   const scan = useCallback(async () => {
     const runId = ++scanRun.current;
+    visualRun.current += 1;
+    setVisualAnalyzing(false);
     const scanId = `${runId}-${Date.now()}`;
     setScanning(true);
     setHashing(false);
@@ -214,8 +230,65 @@ export function usePhotoLibrary() {
     }
   }, []);
 
+  const cancelVisualAnalysis = useCallback(() => {
+    visualRun.current += 1;
+    setVisualAnalyzing(false);
+  }, []);
+
+  const analyzeVisualSimilarity = useCallback(async () => {
+    const runId = ++visualRun.current;
+    const scanId = activeScanId ?? await getLastCompletedScanId();
+    if (!scanId) {
+      setVisualError("请先完成一次相册扫描，再开始视觉相似分析。");
+      return;
+    }
+
+    setVisualAnalyzing(true);
+    setVisualProgress(0);
+    setVisualError(null);
+    let processed = 0;
+    let failed = false;
+
+    try {
+      while (visualRun.current === runId && !failed) {
+        const pending = await getUnhashedPerceptualPhotos(scanId, 20);
+        if (pending.length === 0) break;
+
+        for (const photo of pending) {
+          if (visualRun.current !== runId) break;
+          try {
+            const hash = await computePerceptualHash(photo.uri);
+            if (!/^[0-9a-f]{16}$/i.test(hash)) {
+              throw new Error("视觉特征计算返回了无效签名。");
+            }
+            await savePerceptualHash(photo.id, hash.toLowerCase());
+            processed += 1;
+            setVisualProgress(processed);
+          } catch (e) {
+            failed = true;
+            setVisualError(e instanceof Error ? e.message : "视觉特征计算失败，稍后可以继续。");
+            break;
+          }
+        }
+      }
+
+      if (visualRun.current === runId) {
+        const indexedPhotos = await getPerceptualHashPhotos(scanId);
+        setSimilarityGroups(buildPerceptualGroups(indexedPhotos));
+      }
+    } catch (e) {
+      if (visualRun.current === runId) {
+        setVisualError(e instanceof Error ? e.message : "读取本地视觉特征时出现错误。");
+      }
+    } finally {
+      if (visualRun.current === runId) setVisualAnalyzing(false);
+    }
+  }, [activeScanId]);
+
   return {
     permission, photos, totalCount, scannedCount, scanning, hashing, hashingCount,
-    error, candidateGroups, exactDuplicateGroups, burstGroups, activeScanId, scan, cancelScan
+    error, candidateGroups, exactDuplicateGroups, burstGroups, similarityGroups,
+    visualAnalyzing, visualProgress, visualError, analyzeVisualSimilarity, cancelVisualAnalysis,
+    activeScanId, scan, cancelScan
   };
 }
