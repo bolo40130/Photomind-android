@@ -23,9 +23,14 @@
         {
           "photosPermission": "PhotoMind 需要访问照片，以便在本机识别重复和相似图片。",
           "savePhotosPermission": false,
-          "granularPermissions": ["photo"]
+          "granularPermissions": [
+            "photo"
+          ]
         }
       ]
-    ]
+    ],
+    "autolinking": {
+      "nativeModulesDir": "./modules"
+    }
   }
 }
