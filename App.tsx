@@ -114,7 +114,7 @@ function BurstPage({groups, similarityGroups, visualAnalyzing, visualProgress, v
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const toggleSelected = (id:string) => setSelectedIds((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
   return <ScrollView contentContainerStyle={styles.content}>
-    <Header title="相似照片" subtitle="先从拍摄时间接近的连拍候选开始整理"/>
+    <Header title="相似照片" subtitle="视觉相似建议与时间线索分开展示，逐组检查"/>
     <View style={styles.visualAnalysisCard}>
       <View style={styles.visualAnalysisCopy}>
         <View style={styles.candidateIntroIcon}><Sparkles size={20} color={c.brand}/></View>
@@ -124,7 +124,7 @@ function BurstPage({groups, similarityGroups, visualAnalyzing, visualProgress, v
         </View>
       </View>
       <Pressable onPress={visualAnalyzing?onCancelAnalyze:onAnalyze} style={styles.visualActionButton}>
-        <Text style={styles.visualActionText}>{visualAnalyzing?"停止分析":similarityGroups.length>0?"继续 / 更新分析":"开始视觉分析"}</Text>
+        <Text style={styles.visualActionText}>{visualAnalyzing?"停止分析":similarityGroups.length>0?"重新整理相似结果":"开始视觉分析"}</Text>
       </Pressable>
       {visualError?<Text style={styles.errorNote}>{visualError}</Text>:null}
     </View>
@@ -136,13 +136,13 @@ function BurstPage({groups, similarityGroups, visualAnalyzing, visualProgress, v
         </View>
         <Pressable onPress={()=>setSelectedIds([])} style={styles.clearSelection}><Text style={styles.clearSelectionText}>清空</Text></Pressable>
       </View>:null}
-      <View style={styles.candidateIntro}>
+      {groups.length>0?<View style={styles.candidateIntro}>
         <View style={styles.candidateIntroIcon}><Layers3 size={20} color={c.mintInk}/></View>
         <View style={{flex:1}}>
           <Text style={styles.candidateIntroTitle}>发现 {groups.length} 组连拍候选</Text>
           <Text style={styles.candidateIntroDesc}>根据拍摄时间间隔和像素尺寸筛选，尚未进行视觉相似度判断。</Text>
         </View>
-      </View>
+      </View>:null}
       {similarityGroups.map((group)=><View key={group.key} style={styles.candidateCard}>
         <View style={styles.candidateHeader}>
           <View style={{flex:1}}>
