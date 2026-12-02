@@ -110,9 +110,18 @@ function formatBurstDuration(startTime:number,endTime:number) {
 
 function BurstPage({groups, onScan}:{groups:BurstCandidateGroup[];onScan:()=>void}) {
   const [selectedPhoto, setSelectedPhoto] = useState<MetadataCandidatePhoto | null>(null);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const toggleSelected = (id:string) => setSelectedIds((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
   return <ScrollView contentContainerStyle={styles.content}>
     <Header title="相似照片" subtitle="先从拍摄时间接近的连拍候选开始整理"/>
     {groups.length>0?<>
+      {selectedIds.length>0?<View style={styles.selectionBar}>
+        <View style={{flex:1}}>
+          <Text style={styles.selectionTitle}>已标记 {selectedIds.length} 张照片</Text>
+          <Text style={styles.selectionHint}>仅用于本次复核，不会删除或修改原图</Text>
+        </View>
+        <Pressable onPress={()=>setSelectedIds([])} style={styles.clearSelection}><Text style={styles.clearSelectionText}>清空</Text></Pressable>
+      </View>:null}
       <View style={styles.candidateIntro}>
         <View style={styles.candidateIntroIcon}><Layers3 size={20} color={c.mintInk}/></View>
         <View style={{flex:1}}>
@@ -215,7 +224,12 @@ function CategoryPage({similar, candidateGroups, exactDuplicateGroups, burstGrou
           <View style={styles.pendingPill}><Text style={styles.pendingPillText}>待校验</Text></View>
         </View>
         <View style={styles.candidatePhotos}>
-          {group.photos.slice(0,4).map((photo)=><Pressable key={photo.id} onPress={()=>setSelectedPhoto(photo)} style={{flex:1}}><Image source={{uri:photo.uri}} style={styles.candidateThumb}/></Pressable>)}
+          {group.photos.slice(0,4).map((photo)=><View key={photo.id} style={styles.selectablePhoto}>
+            <Pressable onPress={()=>setSelectedPhoto(photo)}><Image source={{uri:photo.uri}} style={styles.candidateThumb}/></Pressable>
+            <Pressable onPress={()=>toggleSelected(photo.id)} style={[styles.photoSelectButton,selectedIds.includes(photo.id)&&styles.photoSelectButtonActive]}>
+              <CheckCircle2 size={20} color={selectedIds.includes(photo.id)?c.brand:"#FFFFFF"} fill={selectedIds.includes(photo.id)?"#FFFFFF":"transparent"}/>
+            </Pressable>
+          </View>)}
         </View>
         <Text style={styles.candidateFoot}>文件属性相同 · 尚未比较实际图片内容</Text>
       </View>)}
