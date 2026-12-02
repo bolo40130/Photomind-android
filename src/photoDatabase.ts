@@ -226,8 +226,17 @@ export async function getPerceptualHashPhotos(scanId: string) {
     FROM photos
     WHERE last_seen_scan_id = ?
       AND perceptual_hash IS NOT NULL
+      AND (
+        content_hash IS NULL OR content_hash NOT IN (
+          SELECT content_hash
+          FROM photos
+          WHERE last_seen_scan_id = ? AND content_hash IS NOT NULL
+          GROUP BY content_hash
+          HAVING COUNT(*) > 1
+        )
+      )
     ORDER BY creation_time DESC
-  `, scanId);
+  `, scanId, scanId);
 }
 
 export type MetadataCandidatePhoto = {
