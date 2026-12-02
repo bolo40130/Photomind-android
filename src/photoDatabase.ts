@@ -17,20 +17,30 @@ async function getDatabase() {
           width INTEGER NOT NULL,
           height INTEGER NOT NULL,
           creation_time INTEGER NOT NULL,
+          modification_time INTEGER NOT NULL DEFAULT 0,
           file_size INTEGER,
           content_hash TEXT,
           perceptual_hash TEXT,
           indexed_at INTEGER NOT NULL,
           last_seen_scan_id TEXT
         );
+        CREATE TABLE IF NOT EXISTS scan_state (
+          state_key TEXT PRIMARY KEY NOT NULL,
+          state_value TEXT NOT NULL
+        );
         CREATE INDEX IF NOT EXISTS photos_size_dimensions
           ON photos(file_size, width, height);
         CREATE INDEX IF NOT EXISTS photos_creation_time
           ON photos(creation_time);
+        CREATE INDEX IF NOT EXISTS photos_scan_id
+          ON photos(last_seen_scan_id);
       `);
       const columns = await db.getAllAsync<{ name: string }>("PRAGMA table_info(photos)");
       if (!columns.some((column) => column.name === "last_seen_scan_id")) {
         await db.execAsync("ALTER TABLE photos ADD COLUMN last_seen_scan_id TEXT");
+      }
+      if (!columns.some((column) => column.name === "modification_time")) {
+        await db.execAsync("ALTER TABLE photos ADD COLUMN modification_time INTEGER NOT NULL DEFAULT 0");
       }
       return db;
     })();
@@ -47,14 +57,21 @@ export async function savePhotoBatch(photos: LocalPhoto[], scanId: string) {
     await db.runAsync(
       `INSERT INTO photos (
         asset_id, uri, filename, width, height, creation_time,
-        file_size, indexed_at, last_seen_scan_id
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        modification_time, file_size, indexed_at, last_seen_scan_id
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(asset_id) DO UPDATE SET
         uri = excluded.uri,
         filename = excluded.filename,
         width = excluded.width,
         height = excluded.height,
         creation_time = excluded.creation_time,
+        content_hash = CASE
+          WHEN photos.modification_time != excluded.modification_time
+            OR photos.file_size IS NOT excluded.file_size
+            OR photos.width != excluded.width
+            OR photos.height != excluded.height
+          THEN NULL ELSE photos.content_hash END,
+        modification_time = excluded.modification_time,
         file_size = excluded.file_size,
         indexed_at = excluded.indexed_at,
         last_seen_scan_id = excluded.last_seen_scan_id`,
@@ -64,6 +81,7 @@ export async function savePhotoBatch(photos: LocalPhoto[], scanId: string) {
       photo.width,
       photo.height,
       photo.creationTime,
+      photo.modificationTime,
       photo.fileSize ?? null,
       indexedAt,
       scanId
@@ -76,12 +94,55 @@ export async function removeStaleIndexedPhotos(scanId: string) {
   await db.runAsync("DELETE FROM photos WHERE last_seen_scan_id IS NULL OR last_seen_scan_id != ?", scanId);
 }
 
-export async function getIndexedPhotoCount() {
+export async function setLastCompletedScanId(scanId: string) {
   const db = await getDatabase();
-  const row = await db.getFirstAsync<{ count: number }>(
-    "SELECT COUNT(*) AS count FROM photos"
+  await db.runAsync(
+    "INSERT INTO scan_state (state_key, state_value) VALUES ('last_completed_scan_id', ?) ON CONFLICT(state_key) DO UPDATE SET state_value = excluded.state_value",
+    scanId
   );
-  return row?.count ?? 0;
+}
+
+export async function getLastCompletedScanId() {
+  const db = await getDatabase();
+  const row = await db.getFirstAsync<{ state_value: string }>(
+    "SELECT state_value FROM scan_state WHERE state_key = 'last_completed_scan_id'"
+  );
+  return row?.state_value ?? null;
+}
+
+export async function getUnhashedCandidatePhotos(scanId: string, limit = 50) {
+  const db = await getDatabase();
+  return db.getAllAsync<{
+    id: string;
+    uri: string;
+    filename: string;
+    width: number;
+    height: number;
+    creationTime: number;
+    fileSize: number;
+  }>(`
+    SELECT p.asset_id AS id, p.uri, p.filename, p.width, p.height,
+      p.creation_time AS creationTime, p.file_size AS fileSize
+    FROM photos p
+    WHERE p.last_seen_scan_id = ?
+      AND p.content_hash IS NULL
+      AND p.file_size IS NOT NULL AND p.file_size > 0
+      AND EXISTS (
+        SELECT 1 FROM photos q
+        WHERE q.last_seen_scan_id = p.last_seen_scan_id
+          AND q.asset_id != p.asset_id
+          AND q.file_size = p.file_size
+          AND q.width = p.width
+          AND q.height = p.height
+      )
+    ORDER BY p.file_size DESC
+    LIMIT ?
+  `, scanId, limit);
+}
+
+export async function saveContentHash(assetId: string, hash: string) {
+  const db = await getDatabase();
+  await db.runAsync("UPDATE photos SET content_hash = ? WHERE asset_id = ?", hash, assetId);
 }
 
 export type MetadataCandidatePhoto = {
@@ -102,7 +163,7 @@ export type MetadataCandidateGroup = {
   photos: MetadataCandidatePhoto[];
 };
 
-export async function getMetadataDuplicateCandidates(): Promise<MetadataCandidateGroup[]> {
+export async function getMetadataDuplicateCandidates(scanId: string): Promise<MetadataCandidateGroup[]> {
   const db = await getDatabase();
   const buckets = await db.getAllAsync<{
     file_size: number;
@@ -111,13 +172,14 @@ export async function getMetadataDuplicateCandidates(): Promise<MetadataCandidat
   }>(`
     SELECT file_size, width, height
     FROM photos
-    WHERE file_size IS NOT NULL AND file_size > 0
+    WHERE last_seen_scan_id = ? AND file_size IS NOT NULL AND file_size > 0
       AND width > 0 AND height > 0
     GROUP BY file_size, width, height
     HAVING COUNT(*) > 1
+      AND SUM(CASE WHEN content_hash IS NULL THEN 1 ELSE 0 END) > 0
     ORDER BY COUNT(*) DESC
     LIMIT 80
-  `);
+  `, scanId);
 
   const groups: MetadataCandidateGroup[] = [];
   for (const bucket of buckets) {
@@ -132,10 +194,10 @@ export async function getMetadataDuplicateCandidates(): Promise<MetadataCandidat
     }>(`
       SELECT asset_id, uri, filename, width, height, creation_time, file_size
       FROM photos
-      WHERE file_size = ? AND width = ? AND height = ?
+      WHERE last_seen_scan_id = ? AND file_size = ? AND width = ? AND height = ?
       ORDER BY creation_time DESC
       LIMIT 40
-    `, bucket.file_size, bucket.width, bucket.height);
+    `, scanId, bucket.file_size, bucket.width, bucket.height);
 
     if (rows.length < 2) continue;
     groups.push({
@@ -143,6 +205,55 @@ export async function getMetadataDuplicateCandidates(): Promise<MetadataCandidat
       fileSize: bucket.file_size,
       width: bucket.width,
       height: bucket.height,
+      photos: rows.map((row) => ({
+        id: row.asset_id,
+        uri: row.uri,
+        filename: row.filename,
+        width: row.width,
+        height: row.height,
+        creationTime: row.creation_time,
+        fileSize: row.file_size
+      }))
+    });
+  }
+  return groups;
+}
+
+export async function getExactDuplicateGroups(scanId: string): Promise<MetadataCandidateGroup[]> {
+  const db = await getDatabase();
+  const hashes = await db.getAllAsync<{ content_hash: string }>(`
+    SELECT content_hash
+    FROM photos
+    WHERE last_seen_scan_id = ? AND content_hash IS NOT NULL
+    GROUP BY content_hash
+    HAVING COUNT(*) > 1
+    ORDER BY COUNT(*) DESC
+    LIMIT 100
+  `, scanId);
+
+  const groups: MetadataCandidateGroup[] = [];
+  for (const item of hashes) {
+    const rows = await db.getAllAsync<{
+      asset_id: string;
+      uri: string;
+      filename: string;
+      width: number;
+      height: number;
+      creation_time: number;
+      file_size: number;
+    }>(`
+      SELECT asset_id, uri, filename, width, height, creation_time, file_size
+      FROM photos
+      WHERE last_seen_scan_id = ? AND content_hash = ?
+      ORDER BY creation_time DESC
+      LIMIT 40
+    `, scanId, item.content_hash);
+    if (rows.length < 2) continue;
+    groups.push({
+      key: item.content_hash,
+      fileSize: rows[0].file_size,
+      width: rows[0].width,
+      height: rows[0].height,
       photos: rows.map((row) => ({
         id: row.asset_id,
         uri: row.uri,
