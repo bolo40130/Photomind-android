@@ -137,14 +137,14 @@ function BurstPage({groups, onScan}:{groups:BurstCandidateGroup[];onScan:()=>voi
           </View>
           <View style={styles.pendingPill}><Text style={styles.pendingPillText}>时间线索</Text></View>
         </View>
-        <View style={styles.candidatePhotos}>
-          {group.photos.slice(0,4).map((photo)=><View key={photo.id} style={styles.selectablePhoto}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.candidatePhotos}>
+          {group.photos.map((photo)=><View key={photo.id} style={styles.selectablePhoto}>
             <Pressable onPress={()=>setSelectedPhoto(photo)}><Image source={{uri:photo.uri}} style={styles.candidateThumb}/></Pressable>
             <Pressable onPress={()=>toggleSelected(photo.id)} style={[styles.photoSelectButton,selectedIds.includes(photo.id)&&styles.photoSelectButtonActive]}>
               <CheckCircle2 size={20} color={selectedIds.includes(photo.id)?c.brand:"#FFFFFF"} fill={selectedIds.includes(photo.id)?"#FFFFFF":"transparent"}/>
             </Pressable>
           </View>)}
-        </View>
+        </ScrollView>
         <Text style={styles.candidateFoot}>连拍候选 · 不代表画面内容相似或可互相替代</Text>
       </View>)}
       <Pressable onPress={onScan} style={styles.rescanButton}><ScanLine size={17} color={c.brand}/><Text style={styles.rescanText}>重新扫描相册</Text></Pressable>
@@ -205,14 +205,14 @@ function CategoryPage({similar, candidateGroups, exactDuplicateGroups, burstGrou
           </View>
           <View style={styles.confirmedPill}><Text style={styles.confirmedPillText}>内容已确认</Text></View>
         </View>
-        <View style={styles.candidatePhotos}>
-          {group.photos.slice(0,4).map((photo)=><View key={photo.id} style={styles.selectablePhoto}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.candidatePhotos}>
+          {group.photos.map((photo)=><View key={photo.id} style={styles.selectablePhoto}>
             <Pressable onPress={()=>setSelectedPhoto(photo)}><Image source={{uri:photo.uri}} style={styles.candidateThumb}/></Pressable>
             <Pressable onPress={()=>toggleSelected(photo.id)} style={[styles.photoSelectButton,selectedIds.includes(photo.id)&&styles.photoSelectButtonActive]}>
               <CheckCircle2 size={20} color={selectedIds.includes(photo.id)?c.brand:"#FFFFFF"} fill={selectedIds.includes(photo.id)?"#FFFFFF":"transparent"}/>
             </Pressable>
           </View>)}
-        </View>
+        </ScrollView>
         <Text style={styles.candidateFoot}>SHA-256 内容哈希一致 · 仅供检查，尚未删除</Text>
       </View>)}
       {candidateGroups.map((group)=><View key={group.key} style={styles.candidateCard}>
@@ -223,14 +223,14 @@ function CategoryPage({similar, candidateGroups, exactDuplicateGroups, burstGrou
           </View>
           <View style={styles.pendingPill}><Text style={styles.pendingPillText}>待校验</Text></View>
         </View>
-        <View style={styles.candidatePhotos}>
-          {group.photos.slice(0,4).map((photo)=><View key={photo.id} style={styles.selectablePhoto}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.candidatePhotos}>
+          {group.photos.map((photo)=><View key={photo.id} style={styles.selectablePhoto}>
             <Pressable onPress={()=>setSelectedPhoto(photo)}><Image source={{uri:photo.uri}} style={styles.candidateThumb}/></Pressable>
             <Pressable onPress={()=>toggleSelected(photo.id)} style={[styles.photoSelectButton,selectedIds.includes(photo.id)&&styles.photoSelectButtonActive]}>
               <CheckCircle2 size={20} color={selectedIds.includes(photo.id)?c.brand:"#FFFFFF"} fill={selectedIds.includes(photo.id)?"#FFFFFF":"transparent"}/>
             </Pressable>
           </View>)}
-        </View>
+        </ScrollView>
         <Text style={styles.candidateFoot}>文件属性相同 · 尚未比较实际图片内容</Text>
       </View>)}
       <Pressable onPress={onScan} style={styles.rescanButton}><ScanLine size={17} color={c.brand}/><Text style={styles.rescanText}>重新扫描相册</Text></Pressable>
@@ -360,8 +360,8 @@ const styles=StyleSheet.create({
   confirmedPillText:{fontSize:10,fontWeight:"800",color:c.mintInk},
   pendingPill:{backgroundColor:c.amber,borderRadius:20,paddingHorizontal:10,paddingVertical:6},
   pendingPillText:{fontSize:10,fontWeight:"800",color:c.amberInk},
-  candidatePhotos:{flexDirection:"row",gap:7},
-  selectablePhoto:{flex:1,position:"relative"},
+  candidatePhotos:{flexDirection:"row",gap:7,paddingRight:2},
+  selectablePhoto:{width:112,flex:0,position:"relative"},
   photoSelectButton:{position:"absolute",top:6,right:6,width:28,height:28,borderRadius:14,backgroundColor:"rgba(20,25,35,.48)",alignItems:"center",justifyContent:"center",borderWidth:1,borderColor:"rgba(255,255,255,.8)"},
   photoSelectButtonActive:{backgroundColor:c.brand,borderColor:c.brand},
   selectionBar:{flexDirection:"row",alignItems:"center",backgroundColor:"#EEF1FF",borderRadius:16,padding:13,marginBottom:13},
