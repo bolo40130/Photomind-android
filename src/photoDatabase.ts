@@ -71,3 +71,76 @@ export async function getIndexedPhotoCount() {
   );
   return row?.count ?? 0;
 }
+
+export type MetadataCandidatePhoto = {
+  id: string;
+  uri: string;
+  filename: string;
+  width: number;
+  height: number;
+  creationTime: number;
+  fileSize: number;
+};
+
+export type MetadataCandidateGroup = {
+  key: string;
+  fileSize: number;
+  width: number;
+  height: number;
+  photos: MetadataCandidatePhoto[];
+};
+
+export async function getMetadataDuplicateCandidates(): Promise<MetadataCandidateGroup[]> {
+  const db = await getDatabase();
+  const buckets = await db.getAllAsync<{
+    file_size: number;
+    width: number;
+    height: number;
+  }>(`
+    SELECT file_size, width, height
+    FROM photos
+    WHERE file_size IS NOT NULL AND file_size > 0
+      AND width > 0 AND height > 0
+    GROUP BY file_size, width, height
+    HAVING COUNT(*) > 1
+    ORDER BY COUNT(*) DESC
+    LIMIT 80
+  `);
+
+  const groups: MetadataCandidateGroup[] = [];
+  for (const bucket of buckets) {
+    const rows = await db.getAllAsync<{
+      asset_id: string;
+      uri: string;
+      filename: string;
+      width: number;
+      height: number;
+      creation_time: number;
+      file_size: number;
+    }>(`
+      SELECT asset_id, uri, filename, width, height, creation_time, file_size
+      FROM photos
+      WHERE file_size = ? AND width = ? AND height = ?
+      ORDER BY creation_time DESC
+      LIMIT 40
+    `, bucket.file_size, bucket.width, bucket.height);
+
+    if (rows.length < 2) continue;
+    groups.push({
+      key: `${bucket.file_size}-${bucket.width}x${bucket.height}`,
+      fileSize: bucket.file_size,
+      width: bucket.width,
+      height: bucket.height,
+      photos: rows.map((row) => ({
+        id: row.asset_id,
+        uri: row.uri,
+        filename: row.filename,
+        width: row.width,
+        height: row.height,
+        creationTime: row.creation_time,
+        fileSize: row.file_size
+      }))
+    });
+  }
+  return groups;
+}
