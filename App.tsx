@@ -56,7 +56,7 @@ function ActionCard({icon,title,desc,count,color,onPress}: {icon:React.ReactNode
   </Pressable>;
 }
 
-function Home({navigate, photoCount, photos, scanning, scannedCount, error, permission, onScan, onCancel}:{navigate:(tab:Tab)=>void;photoCount:number|null;photos:{id:string;uri:string;filename:string}[];scanning:boolean;scannedCount:number;error:string|null;permission:string;onScan:()=>void;onCancel:()=>void}) {
+function Home({navigate, photoCount, photos, scanning, scannedCount, candidateGroupCount, error, permission, onScan, onCancel}:{navigate:(tab:Tab)=>void;photoCount:number|null;photos:{id:string;uri:string;filename:string}[];scanning:boolean;scannedCount:number;candidateGroupCount:number;error:string|null;permission:string;onScan:()=>void;onCancel:()=>void}) {
   return <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
     <Header title="整理你的相册" subtitle="让珍贵回忆更清晰、更有序"/>
     <LinearGradient colors={["#5369E8","#7586F3","#9AA6FA"]} style={styles.hero}>
@@ -87,8 +87,8 @@ function Home({navigate, photoCount, photos, scanning, scannedCount, error, perm
       <Metric icon={<Copy size={19} color={c.amberInk}/>} value="—" label="可整理项目" tint={c.amber}/>
     </View>
     <View style={styles.sectionHeading}><Text style={styles.sectionTitle}>智能整理</Text><Text style={styles.sectionHint}>安全 · 手动确认</Text></View>
-    <ActionCard icon={<Copy size={21} color={c.brand}/>} title="重复照片" desc="找出内容完全相同的照片" count="待扫描" color={c.brandSoft} onPress={()=>navigate("重复照片")}/>
-    <ActionCard icon={<Sparkles size={21} color="#9B6BCE"/>} title="相似照片" desc="发现相似构图与连拍照片" count="待扫描" color="#F1E8FC" onPress={()=>navigate("相似照片")}/>
+    <ActionCard icon={<Copy size={21} color={c.brand}/>} title="重复照片" desc="找出内容完全相同的照片" count={candidateGroupCount>0?`${candidateGroupCount}组待校验`:"待扫描"} color={c.brandSoft} onPress={()=>{navigate("重复照片");if(photoCount===null)onScan();}}/>
+    <ActionCard icon={<Sparkles size={21} color="#9B6BCE"/>} title="相似照片" desc="发现相似构图与连拍照片" count="待扫描" color="#F1E8FC" onPress={()=>{navigate("相似照片");if(photoCount===null)onScan();}}/>
     <ActionCard icon={<Layers3 size={21} color={c.mintInk}/>} title="连拍照片" desc="把短时间内拍摄的照片归为一组" count="待扫描" color={c.mint} onPress={()=>navigate("相似照片")}/>
     <View style={styles.privacyNote}><ShieldCheck size={17} color={c.mintInk}/><Text style={styles.privacyText}>照片分析在设备本地进行。PhotoMind 不会自动删除任何照片。</Text></View>
     {permission==="limited"?<Text style={styles.permissionNote}>当前为部分照片访问权限，扫描结果仅包含你授权的照片。可在系统设置中扩大访问范围。</Text>:null}
@@ -190,7 +190,7 @@ export default function App() {
   return <SafeAreaView style={styles.safe} edges={["top","left","right"]}>
     <StatusBar barStyle="dark-content" backgroundColor={c.background}/>
     <View style={{flex:1}}>
-      {tab==="首页"?<Home navigate={setTab} photoCount={library.totalCount} photos={library.photos} scanning={library.scanning} scannedCount={library.scannedCount} error={library.error} permission={library.permission} onScan={library.scan} onCancel={library.cancelScan}/>:tab==="重复照片"?<CategoryPage similar={false} candidateGroups={library.candidateGroups} onScan={library.scan}/>:tab==="相似照片"?<CategoryPage similar={true} candidateGroups={[]} onScan={library.scan}/>:<SettingsPage/>}
+      {tab==="首页"?<Home navigate={setTab} photoCount={library.totalCount} candidateGroupCount={library.candidateGroups.length} photos={library.photos} scanning={library.scanning} scannedCount={library.scannedCount} error={library.error} permission={library.permission} onScan={library.scan} onCancel={library.cancelScan}/>:tab==="重复照片"?<CategoryPage similar={false} candidateGroups={library.candidateGroups} onScan={library.scan}/>:tab==="相似照片"?<CategoryPage similar={true} candidateGroups={[]} onScan={library.scan}/>:<SettingsPage/>}
     </View>
     <View style={styles.tabBar}>{tabs.map(t=><Pressable key={t.name} onPress={()=>setTab(t.name)} style={styles.tabItem}>
       <View style={[styles.tabIcon,tab===t.name&&styles.tabIconActive]}>{React.cloneElement(t.icon as React.ReactElement,{color:tab===t.name?c.brand:c.muted})}</View>
