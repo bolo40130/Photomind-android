@@ -151,6 +151,10 @@ export function usePhotoLibrary() {
         }
         await setLastCompletedScanId(scanId);
         setActiveScanId(scanId);
+        const initialCandidates = await getMetadataDuplicateCandidates(scanId);
+        const initialExact = await getExactDuplicateGroups(scanId);
+        setCandidateGroups(initialCandidates);
+        setExactDuplicateGroups(initialExact);
 
         setHashing(true);
         let processed = 0;
