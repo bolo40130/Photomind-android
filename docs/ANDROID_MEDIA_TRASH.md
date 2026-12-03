@@ -73,3 +73,12 @@ If a storage volume is disconnected or the media has moved, the resolver fails c
 ## Detached external-volume index retention
 
 Android exposes both currently mounted external volume names and recently mounted volume names. Before a full-permission scan prunes rows not seen in the current generation, PhotoMind checks whether a previously used external volume is currently detached. If so, it skips global stale-row pruning for that scan. The current generation still contains only assets actually visible in the current scan, so inaccessible rows are not presented as current duplicate results; their cached rows are retained for a later remount and re-scan. Once all known volumes are mounted again, normal stale-row reconciliation resumes. This avoids treating an SD-card disconnection as proof that its media was deleted.
+
+
+## Durable trash-operation recovery
+
+Before opening Android's system confirmation dialog, PhotoMind now resolves each selected legacy file URI to its exact volume-scoped MediaStore content URI and persists the media kind, stable app asset IDs, and those canonical URIs in SQLite. The system prompt is launched only after this durable intent is committed.
+
+On the next app start, photo and video index restoration share a single-flight reconciliation. The native verifier queries each canonical URI with `QUERY_ARG_MATCH_TRASHED = MATCH_INCLUDE`. It removes only IDs positively confirmed as trashed, and deletes the pending operation in the same SQLite transaction as the corresponding index cleanup. Rows that are confirmed not trashed are retained; missing rows, detached volumes, query errors, and unavailable native code leave the operation pending and preserve all uncertain index rows. A user-cancelled system result clears the pending intent without deleting index data.
+
+This is source-level implementation only. No build, test, workflow, APK, or device validation has been run.
