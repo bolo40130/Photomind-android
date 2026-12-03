@@ -156,7 +156,7 @@ class PhotoFeaturesModule : Module() {
           throw IllegalStateException("已有一个回收站请求正在等待系统确认。")
         }
         val requestCode = nextTrashRequestCode
-        nextTrashRequestCode = if (nextTrashRequestCode >= 60000) 7341 else nextTrashRequestCode + 1
+        nextTrashRequestCode = if (nextTrashRequestCode >= 59999) 10000 else nextTrashRequestCode + 1
         pendingTrashRequestCode = requestCode
         pendingVideoTrashAssetIds = media.map { it.assetId }
         pendingVideoTrashMediaUris = media.map { it.uri.toString() }
