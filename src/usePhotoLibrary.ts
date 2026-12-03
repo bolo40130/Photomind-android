@@ -92,6 +92,7 @@ export function usePhotoLibrary() {
   const [activeScanId, setActiveScanId] = useState<string | null>(null);
   const scanRun = useRef(0);
   const visualRun = useRef(0);
+  const duplicatePageRequests = useRef(new Set<string>());
 
   useEffect(() => {
     let active = true;
@@ -339,27 +340,34 @@ export function usePhotoLibrary() {
   }, [similarityGroups, burstGroups]);
 
   const loadMoreDuplicatePhotos = useCallback(async (groupKey: string, kind: "exact" | "candidate") => {
+    const requestKey = `${kind}:${groupKey}`;
+    if (duplicatePageRequests.current.has(requestKey)) return;
     const groups = kind === "exact" ? exactDuplicateGroups : candidateGroups;
     const group = groups.find((item) => item.key === groupKey);
     if (!group || group.photos.length >= group.totalCount) return;
 
-    const scanId = activeScanId ?? await getLastCompletedScanId();
-    if (!scanId) return;
-    const nextPhotos = await getDuplicateGroupPhotosPage(
-      scanId, groupKey, kind, group.photos.length, PERCEPTUAL_DISPLAY_LIMIT
-    );
-    if (nextPhotos.length === 0) return;
+    duplicatePageRequests.current.add(requestKey);
+    try {
+      const scanId = activeScanId ?? await getLastCompletedScanId();
+      if (!scanId) return;
+      const nextPhotos = await getDuplicateGroupPhotosPage(
+        scanId, groupKey, kind, group.photos.length, PERCEPTUAL_DISPLAY_LIMIT
+      );
+      if (nextPhotos.length === 0) return;
 
-    const updateGroups = (current: MetadataCandidateGroup[]) => current.map((item) => {
-      if (item.key !== groupKey) return item;
-      const existing = new Set(item.photos.map((photo) => photo.id));
-      return {
-        ...item,
-        photos: item.photos.concat(nextPhotos.filter((photo) => !existing.has(photo.id)))
-      };
-    });
-    if (kind === "exact") setExactDuplicateGroups(updateGroups);
-    else setCandidateGroups(updateGroups);
+      const updateGroups = (current: MetadataCandidateGroup[]) => current.map((item) => {
+        if (item.key !== groupKey) return item;
+        const existing = new Set(item.photos.map((photo) => photo.id));
+        return {
+          ...item,
+          photos: item.photos.concat(nextPhotos.filter((photo) => !existing.has(photo.id)))
+        };
+      });
+      if (kind === "exact") setExactDuplicateGroups(updateGroups);
+      else setCandidateGroups(updateGroups);
+    } finally {
+      duplicatePageRequests.current.delete(requestKey);
+    }
   }, [activeScanId, exactDuplicateGroups, candidateGroups]);
 
   const cancelVisualAnalysis = useCallback(() => {

@@ -261,9 +261,10 @@ function BurstPage({groups, similarityGroups, visualAnalyzing, visualProgress, v
   </ScrollView>;
 }
 
-function CategoryPage({similar, candidateGroups, exactDuplicateGroups, burstGroups, similarityGroups, visualAnalyzing, visualProgress, visualError, onAnalyze, onCancelAnalyze, onScan, onLoadMore}:{similar:boolean;candidateGroups:MetadataCandidateGroup[];exactDuplicateGroups:MetadataCandidateGroup[];burstGroups:BurstCandidateGroup[];similarityGroups:PerceptualCandidateGroup[];visualAnalyzing:boolean;visualProgress:number;visualError:string|null;onAnalyze:()=>void;onCancelAnalyze:()=>void;onScan:()=>void;onLoadMore:(groupKey:string)=>Promise<void>}) {
+function CategoryPage({similar, candidateGroups, exactDuplicateGroups, burstGroups, similarityGroups, visualAnalyzing, visualProgress, visualError, onAnalyze, onCancelAnalyze, onScan, onLoadMore}:{similar:boolean;candidateGroups:MetadataCandidateGroup[];exactDuplicateGroups:MetadataCandidateGroup[];burstGroups:BurstCandidateGroup[];similarityGroups:PerceptualCandidateGroup[];visualAnalyzing:boolean;visualProgress:number;visualError:string|null;onAnalyze:()=>void;onCancelAnalyze:()=>void;onScan:()=>void;onLoadMore:(groupKey:string)=>Promise<void>;onLoadMoreDuplicate:(groupKey:string,kind:"exact"|"candidate")=>Promise<void>}) {
   const [selectedPhoto, setSelectedPhoto] = useState<MetadataCandidatePhoto | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [loadingDuplicateKey, setLoadingDuplicateKey] = useState<string | null>(null);
   const toggleSelected = (id:string) => setSelectedIds((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
   const selectedCount = selectedIds.length;
   const confirmTrash = () => {
@@ -330,13 +331,10 @@ function CategoryPage({similar, candidateGroups, exactDuplicateGroups, burstGrou
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.candidatePhotos}>
           {group.photos.map((photo)=><View key={photo.id} style={styles.selectablePhoto}>
             <Pressable onPress={()=>setSelectedPhoto(photo)}><Image source={{uri:photo.uri}} style={styles.candidateThumb}/></Pressable>
-            <Pressable onPress={()=>toggleSelected(photo.id)} style={[styles.photoSelectButton,selectedIds.includes(photo.id)&&styles.photoSelectButtonActive]}>
-              <CheckCircle2 size={20} color={selectedIds.includes(photo.id)?c.brand:"#FFFFFF"} fill={selectedIds.includes(photo.id)?"#FFFFFF":"transparent"}/>
-            </Pressable>
           </View>)}
         </ScrollView>
         <Text style={styles.candidateFoot}>SHA-256 内容哈希一致 · 当前预览 {group.photos.length} / {group.totalCount} 张 · 仅供检查，尚未删除</Text>
-        {group.photos.length < group.totalCount?<Pressable onPress={()=>onLoadMoreDuplicate(group.key,"exact")} style={styles.rescanButton}><Text style={styles.rescanText}>加载更多照片（{group.totalCount-group.photos.length} 张剩余）</Text></Pressable>:null}
+        {group.photos.length < group.totalCount?<Pressable disabled={loadingDuplicateKey===group.key} onPress={async()=>{setLoadingDuplicateKey(group.key);try{await onLoadMoreDuplicate(group.key,"exact");}catch{Alert.alert("暂时无法加载","读取更多完全重复照片失败，请稍后重试。");}finally{setLoadingDuplicateKey(null);}}} style={[styles.rescanButton,loadingDuplicateKey===group.key&&{opacity:0.55}]}><Text style={styles.rescanText}>{loadingDuplicateKey===group.key?"正在加载…":`加载更多照片（${group.totalCount-group.photos.length} 张剩余）`}</Text></Pressable>:null}
       </View>)}
       {candidateGroups.map((group)=><View key={group.key} style={styles.candidateCard}>
         <View style={styles.candidateHeader}>
@@ -354,8 +352,8 @@ function CategoryPage({similar, candidateGroups, exactDuplicateGroups, burstGrou
             </Pressable>
           </View>)}
         </ScrollView>
-        <Text style={styles.candidateFoot}>文件属性相同 · 当前预览 {group.photos.length} / {group.totalCount} 张 · 尚未比较实际图片内容</Text>
-        {group.photos.length < group.totalCount?<Pressable onPress={()=>onLoadMoreDuplicate(group.key,"candidate")} style={styles.rescanButton}><Text style={styles.rescanText}>加载更多照片（{group.totalCount-group.photos.length} 张剩余）</Text></Pressable>:null}
+        <Text style={styles.candidateFoot}>仅文件大小与像素尺寸相同 · 当前预览 {group.photos.length} / {group.totalCount} 张 · 内容未确认，不可作为删除依据</Text>
+        {group.photos.length < group.totalCount?<Pressable disabled={loadingDuplicateKey===group.key} onPress={async()=>{setLoadingDuplicateKey(group.key);try{await onLoadMoreDuplicate(group.key,"candidate");}catch{Alert.alert("暂时无法加载","读取更多待校验照片失败，请稍后重试。");}finally{setLoadingDuplicateKey(null);}}} style={[styles.rescanButton,loadingDuplicateKey===group.key&&{opacity:0.55}]}><Text style={styles.rescanText}>{loadingDuplicateKey===group.key?"正在加载…":`加载更多候选（${group.totalCount-group.photos.length} 张剩余）`}</Text></Pressable>:null}
       </View>)}
       <Pressable onPress={onScan} style={styles.rescanButton}><ScanLine size={17} color={c.brand}/><Text style={styles.rescanText}>重新扫描相册</Text></Pressable>
       <View style={styles.infoCard}><CircleHelp size={18} color={c.secondary}/><Text style={styles.infoText}>文件大小和尺寸只能用于筛选候选；必须经过内容哈希校验才能确认完全重复。只会对你亲自标记的照片发起系统回收站请求；你还需要在 Android 系统弹窗中再次确认。</Text></View>
@@ -371,7 +369,7 @@ function CategoryPage({similar, candidateGroups, exactDuplicateGroups, burstGrou
         </View>
         <View style={styles.localBadge}><ShieldCheck size={15} color={c.mintInk}/><Text style={styles.localBadgeText}>本地分析 · 不上传照片</Text></View>
       </View>
-      <View style={styles.infoCard}><CircleHelp size={18} color={c.secondary}/><Text style={styles.infoText}>{similar?"相似照片只是整理建议，不代表内容完全相同。":"文件大小和尺寸只能用于筛选候选；未来必须经过内容哈希校验才能确认完全重复。"}</Text></View>
+      <View style={styles.infoCard}><CircleHelp size={18} color={c.secondary}/><Text style={styles.infoText}>{similar?"相似照片只是整理建议，不代表内容完全相同。":"文件大小和尺寸只能用于筛选候选；只有 SHA-256 内容哈希一致的照片才会归入完全重复；待校验候选不会被当作重复项。"}</Text></View>
     </>}
     <Modal visible={selectedPhoto !== null} transparent animationType="fade" onRequestClose={()=>setSelectedPhoto(null)}>
       <View style={styles.previewOverlay}>
