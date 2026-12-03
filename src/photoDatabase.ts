@@ -62,6 +62,13 @@ async function getDatabase() {
           state_key TEXT PRIMARY KEY NOT NULL,
           state_value TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS pending_trash_operations (
+          operation_id TEXT PRIMARY KEY NOT NULL,
+          media_kind TEXT NOT NULL CHECK(media_kind IN ('photo','video')),
+          asset_ids_json TEXT NOT NULL,
+          media_uris_json TEXT NOT NULL,
+          created_at INTEGER NOT NULL
+        );
       `);
       const columns = await db.getAllAsync<{ name: string }>("PRAGMA table_info(photos)");
       if (!columns.some((column) => column.name === "last_seen_scan_id")) {
@@ -96,6 +103,79 @@ async function getDatabase() {
     })();
   }
   return databasePromise;
+}
+
+export type PendingTrashOperation = {
+  operationId: string;
+  kind: "photo" | "video";
+  assetIds: string[];
+  mediaUris: string[];
+  createdAt: number;
+};
+
+export async function createPendingTrashOperation(
+  kind: "photo" | "video",
+  assetIds: string[],
+  mediaUris: string[]
+): Promise<string> {
+  const uniqueIds = Array.from(new Set(assetIds));
+  if (uniqueIds.length === 0 || uniqueIds.length !== assetIds.length || mediaUris.length !== assetIds.length) {
+    throw new Error("回收站操作记录不完整或包含重复媒体。");
+  }
+  const operationId = `trash-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+  const db = await getDatabase();
+  await db.withTransactionAsync(async () => {
+    const active = await db.getFirstAsync<{ operation_id: string }>(
+      "SELECT operation_id FROM pending_trash_operations LIMIT 1"
+    );
+    if (active) throw new Error("已有回收站操作等待核验，请先完成恢复。");
+    await db.runAsync(
+      "INSERT INTO pending_trash_operations(operation_id,media_kind,asset_ids_json,media_uris_json,created_at) VALUES(?,?,?,?,?)",
+      operationId, kind, JSON.stringify(assetIds), JSON.stringify(mediaUris), Date.now()
+    );
+  });
+  return operationId;
+}
+
+export async function getPendingTrashOperations(): Promise<PendingTrashOperation[]> {
+  const db = await getDatabase();
+  const rows = await db.getAllAsync<{
+    operation_id: string; media_kind: string; asset_ids_json: string;
+    media_uris_json: string; created_at: number;
+  }>("SELECT * FROM pending_trash_operations ORDER BY created_at ASC");
+  return rows.map((row) => ({
+    operationId: row.operation_id,
+    kind: row.media_kind === "video" ? "video" : "photo",
+    assetIds: JSON.parse(row.asset_ids_json) as string[],
+    mediaUris: JSON.parse(row.media_uris_json) as string[],
+    createdAt: row.created_at
+  }));
+}
+
+export async function completePendingTrashOperation(operationId: string, confirmedAssetIds: string[]) {
+  const db = await getDatabase();
+  await db.withTransactionAsync(async () => {
+    const row = await db.getFirstAsync<{ media_kind: string; asset_ids_json: string }>(
+      "SELECT media_kind,asset_ids_json FROM pending_trash_operations WHERE operation_id=?",
+      operationId
+    );
+    if (!row) return;
+    const allowed = new Set(JSON.parse(row.asset_ids_json) as string[]);
+    const confirmed = Array.from(new Set(confirmedAssetIds.filter((id) => allowed.has(id))));
+    const table = row.media_kind === "video" ? "videos" : "photos";
+    for (let offset = 0; offset < confirmed.length; offset += 400) {
+      const batch = confirmed.slice(offset, offset + 400);
+      if (batch.length === 0) continue;
+      const placeholders = batch.map(() => "?").join(",");
+      await db.runAsync(`DELETE FROM ${table} WHERE asset_id IN (${placeholders})`, ...batch);
+    }
+    await db.runAsync("DELETE FROM pending_trash_operations WHERE operation_id=?", operationId);
+  });
+}
+
+export async function clearPendingTrashOperation(operationId: string) {
+  const db = await getDatabase();
+  await db.runAsync("DELETE FROM pending_trash_operations WHERE operation_id=?", operationId);
 }
 
 export type IndexedPhotoMetadata = {
