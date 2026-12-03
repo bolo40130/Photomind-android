@@ -14,7 +14,7 @@ import {
   type LocalVideoRecord,
   type VideoDuplicateGroup
 } from "./photoDatabase";
-import { computeSha256, isSha256Available } from "../modules/photo-features/src";
+import { computeSha256, getVideoFileSize, isSha256Available } from "../modules/photo-features/src";
 
 const PAGE_SIZE = 80;
 const HASH_BATCH_SIZE = 20;
@@ -114,7 +114,7 @@ export function useVideoLibrary() {
 
         const indexedRows = await getIndexedVideoMetadata(page.assets.map((asset) => asset.id));
         const indexedById = new Map(indexedRows.map((row) => [row.id, row]));
-        const batch: LocalVideoRecord[] = page.assets.map((asset) => {
+        const batch: LocalVideoRecord[] = await Promise.all(page.assets.map(async (asset) => {
           const known = indexedById.get(asset.id);
           const unchanged = known !== undefined
             && known.modificationTime === asset.modificationTime
@@ -131,6 +131,14 @@ export function useVideoLibrary() {
               // Preserve metadata even when the provider cannot expose a file size.
             }
           }
+          if (fileSize === undefined) {
+            try {
+              const resolvedSize = await getVideoFileSize(asset.uri);
+              if (resolvedSize !== null && resolvedSize > 0) fileSize = resolvedSize;
+            } catch {
+              // Keep the item indexed but exclude it from size-based duplicate hashing.
+            }
+          }
           return {
             id: asset.id,
             uri: asset.uri,
@@ -142,7 +150,7 @@ export function useVideoLibrary() {
             duration: Math.max(0, asset.duration || 0),
             fileSize
           };
-        });
+        }));
 
         setVideos((previous) => previous.length >= 40
           ? previous
