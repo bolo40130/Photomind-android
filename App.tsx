@@ -113,6 +113,7 @@ function formatBurstDuration(startTime:number,endTime:number) {
 
 function BurstPage({groups, similarityGroups, visualAnalyzing, visualProgress, visualError, selectedIds, onToggleSelected, onClearSelection, onMoveToTrash, onAnalyze, onCancelAnalyze, onScan}:{groups:BurstCandidateGroup[];similarityGroups:PerceptualCandidateGroup[];visualAnalyzing:boolean;visualProgress:number;visualError:string|null;selectedIds:string[];onToggleSelected:(id:string)=>void;onClearSelection:()=>void;onMoveToTrash:()=>void;onAnalyze:()=>void;onCancelAnalyze:()=>void;onScan:()=>void}) {
   const [selectedPhoto, setSelectedPhoto] = useState<MetadataCandidatePhoto | null>(null);
+  const [compareGroup, setCompareGroup] = useState<PerceptualCandidateGroup | null>(null);
   return <ScrollView contentContainerStyle={styles.content}>
     <Header title="相似照片" subtitle="视觉相似建议与时间线索分开展示，逐组检查"/>
     <View style={styles.visualAnalysisCard}>
@@ -152,6 +153,7 @@ function BurstPage({groups, similarityGroups, visualAnalyzing, visualProgress, v
           </View>
           <View style={styles.confirmedPill}><Text style={styles.confirmedPillText}>相似建议</Text></View>
         </View>
+        {group.photos.length >= 2 ? <Pressable onPress={() => setCompareGroup(group)} style={styles.compareButton}><Text style={styles.compareButtonText}>并排对比前两张</Text></Pressable> : null}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.candidatePhotos}>
           {group.photos.map((photo)=><View key={photo.id} style={styles.selectablePhoto}>
             <Pressable onPress={()=>setSelectedPhoto(photo)}><Image source={{uri:photo.uri}} style={styles.candidateThumb}/></Pressable>
@@ -189,7 +191,7 @@ function BurstPage({groups, similarityGroups, visualAnalyzing, visualProgress, v
         <Pressable onPress={onScan} style={styles.rescanButton}><ScanLine size={17} color={c.brand}/><Text style={styles.rescanText}>开始扫描</Text></Pressable>
       </View>
     </>}
-    <View style={styles.infoCard}><CircleHelp size={18} color={c.secondary}/><Text style={styles.infoText}>当前是时间与尺寸启发式分组，不是视觉相似度识别。后续会加入感知特征比较，避免把时间接近但内容不同的照片当成相似照片。</Text></View>
+    <View style={styles.infoCard}><CircleHelp size={18} color={c.secondary}/><Text style={styles.infoText}>视觉相似组来自本地感知哈希，只是画面接近的整理建议；连拍组则只依据拍摄时间和尺寸筛选。两者都不能证明照片完全相同，请先预览再决定。</Text></View>
     <Modal visible={selectedPhoto !== null} transparent animationType="fade" onRequestClose={()=>setSelectedPhoto(null)}>
       <View style={styles.previewOverlay}>
         <View style={styles.previewHeader}>
@@ -201,6 +203,26 @@ function BurstPage({groups, similarityGroups, visualAnalyzing, visualProgress, v
         </View>
         {selectedPhoto?<Image source={{uri:selectedPhoto.uri}} resizeMode="contain" style={styles.previewImage}/>:null}
         <Text style={styles.previewHint}>连拍候选预览 · 尚未进行视觉相似度判断</Text>
+      </View>
+    </Modal>
+    <Modal visible={compareGroup !== null} transparent animationType="fade" onRequestClose={() => setCompareGroup(null)}>
+      <View style={styles.previewOverlay}>
+        <View style={styles.previewHeader}>
+          <View style={{flex:1}}>
+            <Text style={styles.previewTitle}>并排对比</Text>
+            <Text style={styles.previewMeta}>同组视觉相似候选 · 仅供人工判断</Text>
+          </View>
+          <Pressable onPress={() => setCompareGroup(null)} style={styles.previewClose}><Text style={styles.previewCloseText}>关闭</Text></Pressable>
+        </View>
+        {compareGroup && compareGroup.photos.length >= 2 ? <View style={styles.compareColumns}>
+          {compareGroup.photos.slice(0, 2).map((photo) => <View key={photo.id} style={styles.compareItem}>
+            <Image source={{uri:photo.uri}} resizeMode="contain" style={styles.compareImage}/>
+            <Text style={styles.compareName} numberOfLines={2}>{photo.filename}</Text>
+            <Text style={styles.compareMeta}>{photo.width} × {photo.height}</Text>
+            <Text style={styles.compareMeta}>{formatBytes(photo.fileSize)}</Text>
+          </View>)}
+        </View> : null}
+        <Text style={styles.previewHint}>感知哈希距离不是画质评分，也不代表其中一张可以安全删除。</Text>
       </View>
     </Modal>
   </ScrollView>;
@@ -421,6 +443,8 @@ const styles=StyleSheet.create({
   candidateHeader:{flexDirection:"row",alignItems:"center",marginBottom:12},
   candidateTitle:{fontSize:14,fontWeight:"800",color:c.ink},
   candidateMeta:{fontSize:11,color:c.secondary,marginTop:4},
+  compareButton:{alignSelf:"flex-start",paddingHorizontal:12,paddingVertical:8,borderRadius:11,backgroundColor:c.brandSoft,marginBottom:11},
+  compareButtonText:{fontSize:11,fontWeight:"800",color:c.brand},
   confirmedPill:{backgroundColor:c.mint,borderRadius:20,paddingHorizontal:10,paddingVertical:6},
   confirmedPillText:{fontSize:10,fontWeight:"800",color:c.mintInk},
   pendingPill:{backgroundColor:c.amber,borderRadius:20,paddingHorizontal:10,paddingVertical:6},
@@ -446,6 +470,11 @@ const styles=StyleSheet.create({
   previewCloseText:{fontSize:12,color:"#FFFFFF",fontWeight:"700"},
   previewImage:{flex:1,width:"100%",marginTop:18},
   previewHint:{fontSize:11,color:"#C3CAD5",textAlign:"center",marginTop:12},
+  compareColumns:{flex:1,flexDirection:"row",gap:10,marginTop:18,alignItems:"center"},
+  compareItem:{flex:1,minWidth:0,alignItems:"center",justifyContent:"center"},
+  compareImage:{width:"100%",height:300},
+  compareName:{fontSize:11,color:"#FFFFFF",fontWeight:"700",textAlign:"center",marginTop:10},
+  compareMeta:{fontSize:10,color:"#C3CAD5",textAlign:"center",marginTop:4},
   rescanButton:{flexDirection:"row",alignItems:"center",justifyContent:"center",gap:8,padding:14,borderRadius:15,backgroundColor:c.brandSoft,marginTop:4,marginBottom:14},
   rescanText:{fontSize:12,fontWeight:"800",color:c.brand},
   emptyPanel:{backgroundColor:c.surface,borderRadius:25,padding:22,alignItems:"center",borderWidth:1,borderColor:"#EEF0F4"},
