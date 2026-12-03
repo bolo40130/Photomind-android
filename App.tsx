@@ -13,8 +13,8 @@ import {
 import { colors as c } from "./src/theme";
 import { usePhotoLibrary } from "./src/usePhotoLibrary";
 import { useVideoLibrary } from "./src/useVideoLibrary";
-import { getVideoThumbnail, isSystemTrashAvailable, moveAssetsToTrash, moveVideoAssetsToTrash } from "./modules/photo-features/src";
-import { createPendingTrashOperation, completePendingTrashOperation, clearPendingTrashOperation, getMediaUrisByIds, removePhotosFromIndex, removeVideosFromIndex, type VideoDuplicateGroup } from "./src/photoDatabase";
+import { getVideoThumbnail, isSystemTrashAvailable, moveAssetsToTrash, moveVideoAssetsToTrash, resolveTrashMediaUris } from "./modules/photo-features/src";
+import { createPendingTrashOperation, completePendingTrashOperation, clearPendingTrashOperation, getMediaUrisByIds, type VideoDuplicateGroup } from "./src/photoDatabase";
 import type { BurstCandidateGroup, MetadataCandidateGroup, MetadataCandidatePhoto } from "./src/photoDatabase";
 import type { PerceptualCandidateGroup } from "./src/perceptualGroups";
 
@@ -290,10 +290,10 @@ function CategoryPage({similar, candidateGroups, exactDuplicateGroups, burstGrou
         try {
           const media = await getMediaUrisByIds("photo", selectedIds);
           if (media.length !== selectedIds.length) throw new Error("部分照片已不在当前索引中，请重新扫描后再选择。");
-          const operationId = await createPendingTrashOperation(
-            "photo", media.map((item) => item.id), media.map((item) => item.uri)
-          );
-          const result = await moveAssetsToTrash(media.map((item) => item.id), media.map((item) => item.uri));
+          const assetIds = media.map((item) => item.id);
+          const resolvedUris = await resolveTrashMediaUris(assetIds, media.map((item) => item.uri), "photo");
+          const operationId = await createPendingTrashOperation("photo", assetIds, resolvedUris);
+          const result = await moveAssetsToTrash(assetIds, resolvedUris);
           if (result.status === "trashed" || result.status === "partial") {
             const confirmedIds = result.assetIds;
             try {
@@ -470,10 +470,10 @@ function VideoDuplicatePage({videoCount, groups, scanning, hashing, scannedCount
         try {
           const media = await getMediaUrisByIds("video", selectedIds);
           if (media.length !== selectedIds.length) throw new Error("部分视频已不在当前索引中，请重新扫描后再选择。");
-          const operationId = await createPendingTrashOperation(
-            "video", media.map((item) => item.id), media.map((item) => item.uri)
-          );
-          const result = await moveVideoAssetsToTrash(media.map((item) => item.id), media.map((item) => item.uri));
+          const assetIds = media.map((item) => item.id);
+          const resolvedUris = await resolveTrashMediaUris(assetIds, media.map((item) => item.uri), "video");
+          const operationId = await createPendingTrashOperation("video", assetIds, resolvedUris);
+          const result = await moveVideoAssetsToTrash(assetIds, resolvedUris);
           if (result.status === "trashed" || result.status === "partial") {
             const confirmedIds = result.assetIds;
             try {
