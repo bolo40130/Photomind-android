@@ -163,6 +163,7 @@ export function useVideoLibrary() {
     setTotalCount(null);
     setVideos([]);
     setError(null);
+    let videoGenerationCheckpointed = false;
 
     try {
       // A deliberately started fresh scan supersedes any older interrupted hash
@@ -271,6 +272,7 @@ export function useVideoLibrary() {
         // can resume the remaining candidates without re-enumerating the library.
         await setPendingVideoHashScanId(scanId);
         await discardVideoScanBackup();
+        videoGenerationCheckpointed = true;
         setHashing(true);
         const hashResult = await hashPendingVideos(
           scanId,
@@ -299,13 +301,14 @@ export function useVideoLibrary() {
       if (scanRun.current === runId) {
         setScanning(false);
         setHashing(false);
-      } else {
-        // Cancellation may arrive while a page write is still in flight. Roll
-        // back only after that awaited work has settled to avoid a write-after-restore race.
+      }
+      if (!videoGenerationCheckpointed) {
+        // This also covers permission denial, index-write failure and cancellation.
+        // Wait until all awaited page writes have settled before restoring the snapshot.
         try {
           await recoverVideoScanBackup();
         } catch {
-          setError("扫描已停止，但恢复上一份视频索引失败。重新打开应用后会再次尝试恢复。");
+          setError("本轮扫描未完成，恢复上一份视频索引失败。重新打开应用后会再次尝试恢复。");
         }
       }
     }
