@@ -14,6 +14,8 @@ import {
   recoverVideoScanBackup,
   discardVideoScanBackup,
   getUnhashedVideoCandidates,
+  saveVideoHashFailure,
+  getVideoHashFailureCount,
   removeStaleIndexedVideos,
   saveVideoBatch,
   saveVideoContentHash,
@@ -38,7 +40,12 @@ async function hashPendingVideos(
   while (isCurrent()) {
     const pending = await getUnhashedVideoCandidates(scanId, HASH_BATCH_SIZE);
     if (!isCurrent()) return "cancelled";
-    if (pending.length === 0) return "complete";
+    if (pending.length === 0) {
+      // Failed files remain pending, but their retry backoff prevents one
+      // unreadable asset from monopolizing the queue on every launch.
+      const failures = await getVideoHashFailureCount(scanId);
+      return failures > 0 ? "failed" : "complete";
+    }
     for (const video of pending) {
       if (!isCurrent()) return "cancelled";
       try {
@@ -47,8 +54,11 @@ async function hashPendingVideos(
         await saveVideoContentHash(video.id, digest, scanId);
         processed += 1;
         onProgress(processed);
-      } catch {
-        return "failed";
+      } catch (error) {
+        if (!isCurrent()) return "cancelled";
+        // Isolate this asset and continue hashing the rest of the batch.
+        // The failure is tied to this scan generation and its media signature.
+        await saveVideoHashFailure(video, scanId, error);
       }
     }
   }
