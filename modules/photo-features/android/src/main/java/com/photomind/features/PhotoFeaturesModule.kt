@@ -10,6 +10,7 @@ import android.util.Base64
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
+import android.provider.OpenableColumns
 import androidx.exifinterface.media.ExifInterface
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.modules.Module
@@ -42,6 +43,26 @@ class PhotoFeaturesModule : Module() {
     }
     AsyncFunction("computeSha256") { uriString: String ->
       computeSha256(uriString)
+    }
+
+    AsyncFunction("getVideoFileSize") { uriString: String ->
+      val context = appContext.reactContext
+        ?: throw IllegalStateException("PhotoMind Android context is unavailable.")
+      val uri = Uri.parse(uriString)
+      val queriedSize = context.contentResolver.query(
+        uri,
+        arrayOf(OpenableColumns.SIZE),
+        null,
+        null,
+        null
+      )?.use { cursor ->
+        if (cursor.moveToFirst() && !cursor.isNull(0)) {
+          cursor.getLong(0).takeIf { it > 0L }
+        } else null
+      }
+      queriedSize ?: context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { descriptor ->
+        descriptor.length.takeIf { it > 0L }
+      }
     }
 
     AsyncFunction("getVideoThumbnail") { uriString: String ->
