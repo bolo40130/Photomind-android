@@ -8,9 +8,6 @@ import android.graphics.Matrix
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
-import androidx.activity.result.ActivityResultLauncher
-import androidx.activity.result.IntentSenderRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.exifinterface.media.ExifInterface
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.modules.Module
@@ -20,31 +17,14 @@ import kotlin.math.PI
 import kotlin.math.cos
 
 private const val TRASH_REQUEST_LIMIT = 500
+private const val TRASH_REQUEST_CODE = 7341
 
 class PhotoFeaturesModule : Module() {
-  private lateinit var trashLauncher: ActivityResultLauncher<IntentSenderRequest>
   private var pendingTrashPromise: Promise? = null
   private var pendingTrashCount = 0
 
   override fun definition() = ModuleDefinition {
     Name("PhotoFeatures")
-
-    RegisterActivityContracts {
-      trashLauncher = registerForActivityResult(
-        ActivityResultContracts.StartIntentSenderForResult()
-      ) { _, result ->
-        val promise = pendingTrashPromise
-        if (promise != null) {
-          pendingTrashPromise = null
-          if (result.resultCode == Activity.RESULT_OK) {
-            promise.resolve(mapOf("status" to "trashed", "count" to pendingTrashCount))
-          } else {
-            promise.resolve(mapOf("status" to "cancelled", "count" to 0))
-          }
-          pendingTrashCount = 0
-        }
-      }
-    }
 
     Function("isSystemTrashAvailable") {
       Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
@@ -99,11 +79,33 @@ class PhotoFeaturesModule : Module() {
       pendingTrashCount = uris.size
       pendingTrashPromise = promise
       try {
-        trashLauncher.launch(IntentSenderRequest.Builder(request.intentSender).build())
+        appContext.throwingActivity.startIntentSenderForResult(
+          request.intentSender,
+          TRASH_REQUEST_CODE,
+          null,
+          0,
+          0,
+          0
+        )
       } catch (error: Throwable) {
         pendingTrashPromise = null
         pendingTrashCount = 0
         throw error
+      }
+    }
+
+    OnActivityResult { _, payload ->
+      if (payload.requestCode == TRASH_REQUEST_CODE) {
+        val promise = pendingTrashPromise
+        if (promise != null) {
+          pendingTrashPromise = null
+          if (payload.resultCode == Activity.RESULT_OK) {
+            promise.resolve(mapOf("status" to "trashed", "count" to pendingTrashCount))
+          } else {
+            promise.resolve(mapOf("status" to "cancelled", "count" to 0))
+          }
+          pendingTrashCount = 0
+        }
       }
     }
   }
