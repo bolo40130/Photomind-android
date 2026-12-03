@@ -399,15 +399,17 @@ function formatDuration(seconds:number) {
     : `${minutes}:${String(remainder).padStart(2,"0")}`;
 }
 
-function VideoDuplicateRow({video,selected,onToggle}:{video:VideoDuplicateGroup["videos"][number];selected:boolean;onToggle:()=>void}) {
+function VideoDuplicateRow({video,selected,onToggle,showThumbnail}:{video:VideoDuplicateGroup["videos"][number];selected:boolean;onToggle:()=>void;showThumbnail:boolean}) {
   const [thumbnail,setThumbnail] = useState<string | null>(null);
   useEffect(()=>{
     let active = true;
-    getVideoThumbnail(video.uri)
-      .then((value)=>{if(active)setThumbnail(value);})
-      .catch(()=>{});
+    if(showThumbnail) {
+      getVideoThumbnail(video.uri)
+        .then((value)=>{if(active)setThumbnail(value);})
+        .catch(()=>{});
+    }
     return ()=>{active=false;};
-  },[video.id,video.uri]);
+  },[video.id,video.uri,showThumbnail]);
   return <Pressable onPress={onToggle} style={styles.videoRow}>
     {thumbnail?<Image source={{uri:`data:image/jpeg;base64,${thumbnail}`}} style={styles.videoThumbnail}/>:<View style={styles.videoIcon}><Film size={23} color={c.brand}/></View>}
     <View style={{flex:1,minWidth:0}}>
@@ -476,12 +478,12 @@ function VideoDuplicatePage({videoCount, groups, scanning, hashing, scannedCount
       <Pressable onPress={confirmTrash} style={styles.trashSelectionButton}><Text style={styles.trashSelectionText}>移入回收站</Text></Pressable>
       <Pressable onPress={()=>setSelectedIds([])} style={styles.clearSelection}><Text style={styles.clearSelectionText}>清空</Text></Pressable>
     </View>:null}
-    {groups.length>0?groups.map((group)=><View key={group.key} style={styles.candidateCard}>
+    {groups.length>0?groups.map((group,groupIndex)=><View key={group.key} style={styles.candidateCard}>
       <View style={styles.candidateHeader}>
         <View style={{flex:1}}><Text style={styles.candidateTitle}>{group.totalCount} 个完全重复视频</Text><Text style={styles.candidateMeta}>{formatBytes(group.fileSize)} / 个 · SHA-256 内容一致</Text></View>
         <View style={styles.confirmedPill}><Text style={styles.confirmedPillText}>内容已确认</Text></View>
       </View>
-      {group.videos.map((video)=><VideoDuplicateRow key={video.id} video={video} selected={selectedIds.includes(video.id)} onToggle={()=>toggle(video.id)}/>) }
+      {group.videos.map((video,videoIndex)=><VideoDuplicateRow key={video.id} video={video} showThumbnail={groupIndex<24&&videoIndex===0} selected={selectedIds.includes(video.id)} onToggle={()=>toggle(video.id)}/>) }
       {group.videos.length<group.totalCount?<Pressable disabled={loadingMoreKey===group.key} onPress={async()=>{setLoadingMoreKey(group.key);try{await onLoadMore(group.key);}catch{Alert.alert("暂时无法加载","读取更多重复视频失败，请稍后重试。");}finally{setLoadingMoreKey(null);}}} style={[styles.visualActionButton,loadingMoreKey===group.key&&{opacity:0.55}]}><Text style={styles.visualActionText}>{loadingMoreKey===group.key?"正在加载…":`加载更多视频（剩余 ${group.totalCount-group.videos.length} 个）`}</Text></Pressable>:null}
       <Text style={styles.candidateFoot}>点击选择需要移入回收站的视频；不会自动保留或删除某一份。</Text>
     </View>):<View style={styles.emptyPanel}>
