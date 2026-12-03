@@ -682,12 +682,12 @@ export type VideoDuplicateGroup = {
 export async function getIndexedVideoMetadata(ids: string[]) {
   if (ids.length === 0) return [];
   const db = await getDatabase();
-  const result: { id: string; modificationTime: number; fileSize: number | null; width: number; height: number }[] = [];
+  const result: { id: string; modificationTime: number; fileSize: number | null; width: number; height: number; duration: number }[] = [];
   for (let offset = 0; offset < ids.length; offset += 400) {
     const batch = ids.slice(offset, offset + 400);
     const placeholders = batch.map(() => "?").join(",");
-    const rows = await db.getAllAsync<{ id: string; modificationTime: number; fileSize: number | null; width: number; height: number }>(
-      `SELECT asset_id AS id, modification_time AS modificationTime, file_size AS fileSize, width, height FROM videos WHERE asset_id IN (${placeholders})`,
+    const rows = await db.getAllAsync<{ id: string; modificationTime: number; fileSize: number | null; width: number; height: number; duration: number }>(
+      `SELECT asset_id AS id, modification_time AS modificationTime, file_size AS fileSize, width, height, duration FROM videos WHERE asset_id IN (${placeholders})`,
       ...batch
     );
     result.push(...rows);
