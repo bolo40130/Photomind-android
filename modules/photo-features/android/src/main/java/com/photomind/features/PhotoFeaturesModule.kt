@@ -57,6 +57,17 @@ class PhotoFeaturesModule : Module() {
       verifyTrashedAssetsAfterRestart(assetIds, mediaUris, mediaKind)
     }
 
+    AsyncFunction("resolveTrashMediaUris") { assetIds: List<String>, mediaUris: List<String>, mediaKind: String ->
+      val context = appContext.reactContext
+        ?: throw IllegalStateException("PhotoMind Android context is unavailable.")
+      val expectedType = when (mediaKind) {
+        "photo" -> "images"
+        "video" -> "video"
+        else -> throw IllegalArgumentException("Unsupported media kind.")
+      }
+      resolveTrashMedia(context, assetIds, mediaUris, expectedType).map { it.uri.toString() }
+    }
+
     AsyncFunction("computePerceptualHash") { uriString: String ->
       computeHash(uriString)
     }
@@ -244,19 +255,12 @@ class PhotoFeaturesModule : Module() {
             segments[3].toLongOrNull() != requestedId) {
             throw IllegalArgumentException("媒体 URI 格式、类型或索引不匹配，请重新扫描。")
           }
-          val projection = arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.VOLUME_NAME)
-          val volume = context.contentResolver.query(rawUri, projection, null, null, null)?.use { cursor ->
-            if (!cursor.moveToFirst()) throw IllegalStateException("所选媒体已不存在或当前系统无法访问。")
-            val idColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
-            val volumeColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.VOLUME_NAME)
-            if (cursor.getLong(idColumn) != requestedId || cursor.moveToNext()) {
-              throw IllegalStateException("媒体 URI 与索引记录不匹配，请重新扫描。")
-            }
-            cursor.getString(volumeColumn)
-          } ?: throw IllegalStateException("无法解析所选媒体所在的存储卷。")
+          val volume = segments[0]
           if (!volumeNames.contains(volume)) {
             throw IllegalStateException("无法安全识别媒体所在的外部存储卷，已停止回收站操作。")
           }
+          // The URI was resolved and persisted before the system prompt. Reuse
+          // this exact volume-scoped URI even after IS_TRASHED becomes 1.
           ContentUris.withAppendedId(collectionForVolume(volume), requestedId)
         }
         rawUri.scheme == "file" && rawUri.authority.isNullOrEmpty() -> {
