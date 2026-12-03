@@ -22,10 +22,9 @@ The implementation processes one URI per native call. It does not upload images 
 - Native module integration requires an Android development/production build. Expo Go does not contain this app-specific native module.
 - No build, test, or device validation has been run during this intermediate phase, per project instructions.
 
-## Planned next steps
+## Remaining work
 
-1. Persist the signature in the existing SQLite `perceptual_hash` column.
-2. Validate batch resume behavior and cancellation on device.
-3. Tune the Hamming-distance threshold and grouping strategy against a representative photo set.
-4. Normalize EXIF orientation and evaluate crops / rotations / edits.
-5. Present results as similarity suggestions, never as confirmed duplicates.
+1. Validate batch resume behavior, cancellation and all EXIF transforms on a real Android device.
+2. Tune the Hamming-distance threshold and representative-centred grouping against a representative photo set.
+3. Evaluate crops, rotations, edits, panoramas and visually similar but semantically different images.
+4. Keep results as similarity suggestions, never as duplicate confirmations.
