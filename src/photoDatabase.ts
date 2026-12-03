@@ -52,6 +52,8 @@ async function getDatabase() {
           ON photos(last_seen_scan_id);
         CREATE INDEX IF NOT EXISTS photos_perceptual_hash
           ON photos(last_seen_scan_id, perceptual_hash);
+        CREATE INDEX IF NOT EXISTS photos_scan_content_hash
+          ON photos(last_seen_scan_id, content_hash);
       `);
       return db;
     })();
