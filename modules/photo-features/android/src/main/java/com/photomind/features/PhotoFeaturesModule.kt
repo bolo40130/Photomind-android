@@ -19,10 +19,13 @@ import kotlin.math.cos
 
 private const val TRASH_REQUEST_LIMIT = 500
 private const val TRASH_REQUEST_CODE = 7341
+private const val VIDEO_TRASH_REQUEST_CODE = 7342
 
 class PhotoFeaturesModule : Module() {
   private var pendingTrashPromise: Promise? = null
   private var pendingTrashCount = 0
+  private var pendingVideoTrashPromise: Promise? = null
+  private var pendingVideoTrashCount = 0
 
   override fun definition() = ModuleDefinition {
     Name("PhotoFeatures")
@@ -42,7 +45,7 @@ class PhotoFeaturesModule : Module() {
       if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
         throw IllegalStateException("Android 11 及以上版本才支持通过系统请求移入照片回收站。")
       }
-      if (pendingTrashPromise != null) {
+      if (pendingTrashPromise != null || pendingVideoTrashPromise != null) {
         throw IllegalStateException("已有一个回收站请求正在等待系统确认。")
       }
       val ids = assetIds.map { rawId ->
@@ -98,6 +101,66 @@ class PhotoFeaturesModule : Module() {
       }
     }
 
+    AsyncFunction("moveVideoAssetsToTrash") { assetIds: List<String>, promise: Promise ->
+      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+        throw IllegalStateException("Android 11 及以上版本才支持通过系统请求移入视频回收站。")
+      }
+      if (pendingTrashPromise != null || pendingVideoTrashPromise != null) {
+        throw IllegalStateException("已有一个回收站请求正在等待系统确认。")
+      }
+      val ids = assetIds.map { rawId ->
+        rawId.substringAfterLast('/').substringAfterLast(':').toLongOrNull()
+          ?: throw IllegalArgumentException("视频索引无效，无法安全定位原始视频。")
+      }.distinct()
+      if (ids.isEmpty()) throw IllegalArgumentException("请先选择需要移入回收站的视频。")
+      if (ids.size > TRASH_REQUEST_LIMIT) {
+        throw IllegalArgumentException("单次最多选择 $TRASH_REQUEST_LIMIT 个视频，请分批操作。")
+      }
+
+      val context = appContext.reactContext
+        ?: throw IllegalStateException("PhotoMind Android context is unavailable.")
+      val collection = MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+      val placeholders = ids.joinToString(",") { "?" }
+      val selection = "${MediaStore.Video.Media._ID} IN ($placeholders)"
+      val foundIds = mutableListOf<Long>()
+      context.contentResolver.query(
+        collection,
+        arrayOf(MediaStore.Video.Media._ID),
+        selection,
+        ids.map { it.toString() }.toTypedArray(),
+        null
+      )?.use { cursor ->
+        val idColumn = cursor.getColumnIndexOrThrow(MediaStore.Video.Media._ID)
+        while (cursor.moveToNext()) foundIds.add(cursor.getLong(idColumn))
+      }
+
+      if (foundIds.isEmpty()) {
+        throw IllegalStateException("所选视频已不存在或当前系统无法访问，请重新扫描相册。")
+      }
+      if (foundIds.size != ids.size) {
+        throw IllegalStateException("部分视频已不存在或不可访问。为避免误操作，请重新扫描后再选择。")
+      }
+
+      val uris = foundIds.map { ContentUris.withAppendedId(collection, it) }
+      val request = MediaStore.createTrashRequest(context.contentResolver, uris, true)
+      pendingVideoTrashCount = uris.size
+      pendingVideoTrashPromise = promise
+      try {
+        appContext.throwingActivity.startIntentSenderForResult(
+          request.intentSender,
+          VIDEO_TRASH_REQUEST_CODE,
+          null,
+          0,
+          0,
+          0
+        )
+      } catch (error: Throwable) {
+        pendingVideoTrashPromise = null
+        pendingVideoTrashCount = 0
+        throw error
+      }
+    }
+
     OnActivityResult { _, payload ->
       if (payload.requestCode == TRASH_REQUEST_CODE) {
         val promise = pendingTrashPromise
@@ -109,6 +172,17 @@ class PhotoFeaturesModule : Module() {
             promise.resolve(mapOf("status" to "cancelled", "count" to 0))
           }
           pendingTrashCount = 0
+        }
+      } else if (payload.requestCode == VIDEO_TRASH_REQUEST_CODE) {
+        val promise = pendingVideoTrashPromise
+        if (promise != null) {
+          pendingVideoTrashPromise = null
+          if (payload.resultCode == Activity.RESULT_OK) {
+            promise.resolve(mapOf("status" to "trashed", "count" to pendingVideoTrashCount))
+          } else {
+            promise.resolve(mapOf("status" to "cancelled", "count" to 0))
+          }
+          pendingVideoTrashCount = 0
         }
       }
     }
