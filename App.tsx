@@ -270,6 +270,16 @@ function CategoryPage({similar, candidateGroups, exactDuplicateGroups, burstGrou
   const selectedCount = selectedIds.length;
   const confirmTrash = () => {
     if (selectedIds.length === 0) return;
+    const selected = new Set(selectedIds);
+    const wouldRemoveEveryCopy = groups.some((group) =>
+      group.videos.length === group.totalCount
+      && group.videos.length > 1
+      && group.videos.every((video) => selected.has(video.id))
+    );
+    if (wouldRemoveEveryCopy) {
+      Alert.alert("请至少保留一份", "你选中了某个重复组里的全部视频。为了避免把所有副本都移入回收站，请取消选择其中至少一个视频。");
+      return;
+    }
     if (!isSystemTrashAvailable()) {
       Alert.alert("当前系统暂不支持", "安全移入系统回收站需要 Android 11 或更高版本，并且需要包含 PhotoMind 原生模块的安装包。本应用不会改用永久删除。");
       return;
