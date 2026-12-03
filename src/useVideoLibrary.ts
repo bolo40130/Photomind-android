@@ -48,18 +48,21 @@ async function hashPendingVideos(
     }
     for (const video of pending) {
       if (!isCurrent()) return "cancelled";
+      let digest: string;
       try {
-        const digest = await computeSha256(video.uri);
-        if (!isCurrent()) return "cancelled";
-        await saveVideoContentHash(video.id, digest, scanId);
-        processed += 1;
-        onProgress(processed);
+        digest = await computeSha256(video.uri);
       } catch (error) {
         if (!isCurrent()) return "cancelled";
         // Isolate this asset and continue hashing the rest of the batch.
         // The failure is tied to this scan generation and its media signature.
         await saveVideoHashFailure(video, scanId, error);
+        continue;
       }
+      if (!isCurrent()) return "cancelled";
+      // Database write failures are not mislabeled as unreadable media.
+      await saveVideoContentHash(video.id, digest, scanId);
+      processed += 1;
+      onProgress(processed);
     }
   }
   return "cancelled";
