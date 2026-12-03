@@ -375,6 +375,30 @@ export async function getLastCompletedScanId() {
   return row?.state_value ?? null;
 }
 
+export async function setPendingPhotoHashScanId(scanId: string) {
+  const db = await getDatabase();
+  await db.runAsync(
+    "INSERT INTO scan_state(state_key,state_value) VALUES('pending_photo_hash_scan_id',?) ON CONFLICT(state_key) DO UPDATE SET state_value=excluded.state_value",
+    scanId
+  );
+}
+
+export async function getPendingPhotoHashScanId(): Promise<string | null> {
+  const db = await getDatabase();
+  const row = await db.getFirstAsync<{ state_value: string }>(
+    "SELECT state_value FROM scan_state WHERE state_key='pending_photo_hash_scan_id'"
+  );
+  return row?.state_value ?? null;
+}
+
+export async function clearPendingPhotoHashScanId(scanId: string) {
+  const db = await getDatabase();
+  await db.runAsync(
+    "DELETE FROM scan_state WHERE state_key='pending_photo_hash_scan_id' AND state_value=?",
+    scanId
+  );
+}
+
 export async function getUnhashedCandidatePhotos(scanId: string, limit = 50) {
   const db = await getDatabase();
   return db.getAllAsync<{
