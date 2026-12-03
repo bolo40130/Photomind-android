@@ -124,16 +124,10 @@ export async function createPendingTrashOperation(
   }
   const operationId = `trash-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
   const db = await getDatabase();
-  await db.withTransactionAsync(async () => {
-    const active = await db.getFirstAsync<{ operation_id: string }>(
-      "SELECT operation_id FROM pending_trash_operations LIMIT 1"
-    );
-    if (active) throw new Error("已有回收站操作等待核验，请先完成恢复。");
-    await db.runAsync(
-      "INSERT INTO pending_trash_operations(operation_id,media_kind,asset_ids_json,media_uris_json,created_at) VALUES(?,?,?,?,?)",
-      operationId, kind, JSON.stringify(assetIds), JSON.stringify(mediaUris), Date.now()
-    );
-  });
+  await db.runAsync(
+    "INSERT INTO pending_trash_operations(operation_id,media_kind,asset_ids_json,media_uris_json,created_at) VALUES(?,?,?,?,?)",
+    operationId, kind, JSON.stringify(assetIds), JSON.stringify(mediaUris), Date.now()
+  );
   return operationId;
 }
 
