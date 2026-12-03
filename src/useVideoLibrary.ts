@@ -173,8 +173,8 @@ export function useVideoLibrary() {
     let videoGenerationCheckpointed = false;
 
     try {
-      // A deliberately started fresh scan supersedes any older interrupted hash
-      // generation; otherwise its ID could point at a partially overwritten index.
+      // Keep the prior complete generation intact until the new enumeration
+      // reaches its durable hash-stage checkpoint.
       await beginVideoScanBackup();
       if (scanRun.current !== runId) return;
       // Keep any previous pending generation marker until the new enumeration
