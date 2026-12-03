@@ -176,9 +176,6 @@ export function useVideoLibrary() {
         if (response.accessPrivileges !== "limited") {
           await removeStaleIndexedVideos(scanId);
         }
-        await setLastCompletedVideoScanId(scanId);
-        setActiveScanId(scanId);
-
         setHashing(true);
         let processed = 0;
         let hashFailed = false;
@@ -206,6 +203,10 @@ export function useVideoLibrary() {
         }
 
         if (scanRun.current === runId) {
+          if (!hashFailed && isSha256Available()) {
+            await setLastCompletedVideoScanId(scanId);
+            setActiveScanId(scanId);
+          }
           await refreshGroups(scanId);
         }
       }
