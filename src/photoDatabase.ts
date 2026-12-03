@@ -177,9 +177,18 @@ export async function getUnhashedPerceptualPhotos(scanId: string, limit = 30) {
       AND perceptual_hash IS NULL
       AND perceptual_error IS NULL
       AND width > 0 AND height > 0
+      AND (
+        content_hash IS NULL OR content_hash NOT IN (
+          SELECT content_hash
+          FROM photos
+          WHERE last_seen_scan_id = ? AND content_hash IS NOT NULL
+          GROUP BY content_hash
+          HAVING COUNT(*) > 1
+        )
+      )
     ORDER BY creation_time DESC
     LIMIT ?
-  `, scanId, limit);
+  `, scanId, scanId, limit);
 }
 
 export async function savePerceptualHash(assetId: string, hash: string) {
