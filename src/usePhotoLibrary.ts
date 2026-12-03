@@ -175,7 +175,7 @@ export function usePhotoLibrary() {
         });
         if (scanRun.current !== runId) break;
 
-        const indexedRows = await getIndexedPhotoMetadata(page.assets.map((asset) => asset.id));
+        const indexedRows = await getIndexedPhotoMetadata(page.assets.map((asset) => `${asset.id}::${asset.uri}`));
         const indexedById = new Map(indexedRows.map((row) => [row.id, row]));
         const batch = page.assets.map((asset) => {
           const known = indexedById.get(asset.id);
@@ -195,7 +195,7 @@ export function usePhotoLibrary() {
             }
           }
           return {
-            id: asset.id,
+            id: `${asset.id}::${asset.uri}`,
             uri: asset.uri,
             filename: asset.filename,
             width: asset.width,
