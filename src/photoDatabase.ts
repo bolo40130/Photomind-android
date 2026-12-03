@@ -391,6 +391,7 @@ export type MetadataCandidateGroup = {
   fileSize: number;
   width: number;
   height: number;
+  totalCount: number;
   photos: MetadataCandidatePhoto[];
 };
 
@@ -400,7 +401,7 @@ export async function getMetadataDuplicateCandidates(scanId: string): Promise<Me
   // rank checks avoid requiring SQLite window-function support.
   const rows = await db.getAllAsync<{
     file_size: number; width: number; height: number; asset_id: string;
-    uri: string; filename: string; creation_time: number;
+    uri: string; filename: string; creation_time: number; total_count: number;
   }>(`
     WITH eligible_buckets AS (
       SELECT file_size, width, height, COUNT(*) AS bucket_count
@@ -413,7 +414,11 @@ export async function getMetadataDuplicateCandidates(scanId: string): Promise<Me
       ORDER BY bucket_count DESC, file_size DESC, width DESC, height DESC
       LIMIT 80
     )
-    SELECT p.file_size, p.width, p.height, p.asset_id, p.uri, p.filename, p.creation_time
+    SELECT p.file_size, p.width, p.height, p.asset_id, p.uri, p.filename, p.creation_time,
+      (SELECT COUNT(*) FROM photos total
+       WHERE total.last_seen_scan_id = p.last_seen_scan_id
+         AND total.file_size = p.file_size AND total.width = p.width AND total.height = p.height
+      ) AS total_count
     FROM photos p
     INNER JOIN eligible_buckets b
       ON b.file_size = p.file_size AND b.width = p.width AND b.height = p.height
@@ -439,7 +444,7 @@ export async function getMetadataDuplicateCandidates(scanId: string): Promise<Me
     const key = `${row.file_size}-${row.width}x${row.height}`;
     let group = groups.get(key);
     if (!group) {
-      group = { key, fileSize: row.file_size, width: row.width, height: row.height, photos: [] };
+      group = { key, fileSize: row.file_size, width: row.width, height: row.height, totalCount: row.total_count, photos: [] };
       groups.set(key, group);
     }
     group.photos.push({
@@ -456,7 +461,7 @@ export async function getExactDuplicateGroups(scanId: string): Promise<MetadataC
   // One bounded query replaces the previous per-hash N+1 query loop.
   const rows = await db.getAllAsync<{
     content_hash: string; asset_id: string; uri: string; filename: string;
-    width: number; height: number; creation_time: number; file_size: number;
+    width: number; height: number; creation_time: number; file_size: number; total_count: number;
   }>(`
     WITH eligible_hashes AS (
       SELECT content_hash, COUNT(*) AS hash_count
@@ -468,7 +473,11 @@ export async function getExactDuplicateGroups(scanId: string): Promise<MetadataC
       LIMIT 100
     )
     SELECT p.content_hash, p.asset_id, p.uri, p.filename, p.width, p.height,
-      p.creation_time, p.file_size
+      p.creation_time, p.file_size,
+      (SELECT COUNT(*) FROM photos total
+       WHERE total.last_seen_scan_id = p.last_seen_scan_id
+         AND total.content_hash = p.content_hash
+      ) AS total_count
     FROM photos p
     INNER JOIN eligible_hashes h ON h.content_hash = p.content_hash
     WHERE p.last_seen_scan_id = ?
@@ -491,7 +500,7 @@ export async function getExactDuplicateGroups(scanId: string): Promise<MetadataC
     if (!group) {
       group = {
         key: row.content_hash, fileSize: row.file_size ?? 0,
-        width: row.width, height: row.height, photos: []
+        width: row.width, height: row.height, totalCount: row.total_count, photos: []
       };
       groups.set(row.content_hash, group);
     }

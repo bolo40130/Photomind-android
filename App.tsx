@@ -322,7 +322,7 @@ function CategoryPage({similar, candidateGroups, exactDuplicateGroups, burstGrou
       {exactDuplicateGroups.map((group)=><View key={group.key} style={styles.candidateCard}>
         <View style={styles.candidateHeader}>
           <View style={{flex:1}}>
-            <Text style={styles.candidateTitle}>{group.photos.length} 张完全重复照片</Text>
+            <Text style={styles.candidateTitle}>{group.totalCount} 张完全重复照片</Text>
             <Text style={styles.candidateMeta}>{group.width} × {group.height} · {formatBytes(group.fileSize)} / 张</Text>
           </View>
           <View style={styles.confirmedPill}><Text style={styles.confirmedPillText}>内容已确认</Text></View>
@@ -335,12 +335,12 @@ function CategoryPage({similar, candidateGroups, exactDuplicateGroups, burstGrou
             </Pressable>
           </View>)}
         </ScrollView>
-        <Text style={styles.candidateFoot}>SHA-256 内容哈希一致 · 仅供检查，尚未删除</Text>
+        <Text style={styles.candidateFoot}>SHA-256 内容哈希一致 · 当前预览 {group.photos.length} / {group.totalCount} 张 · 仅供检查，尚未删除</Text>
       </View>)}
       {candidateGroups.map((group)=><View key={group.key} style={styles.candidateCard}>
         <View style={styles.candidateHeader}>
           <View style={{flex:1}}>
-            <Text style={styles.candidateTitle}>{group.photos.length} 张候选照片</Text>
+            <Text style={styles.candidateTitle}>{group.totalCount} 张候选照片</Text>
             <Text style={styles.candidateMeta}>{group.width} × {group.height} · {formatBytes(group.fileSize)} / 张</Text>
           </View>
           <View style={styles.pendingPill}><Text style={styles.pendingPillText}>待校验</Text></View>
@@ -353,7 +353,7 @@ function CategoryPage({similar, candidateGroups, exactDuplicateGroups, burstGrou
             </Pressable>
           </View>)}
         </ScrollView>
-        <Text style={styles.candidateFoot}>文件属性相同 · 尚未比较实际图片内容</Text>
+        <Text style={styles.candidateFoot}>文件属性相同 · 当前预览 {group.photos.length} / {group.totalCount} 张 · 尚未比较实际图片内容</Text>
       </View>)}
       <Pressable onPress={onScan} style={styles.rescanButton}><ScanLine size={17} color={c.brand}/><Text style={styles.rescanText}>重新扫描相册</Text></Pressable>
       <View style={styles.infoCard}><CircleHelp size={18} color={c.secondary}/><Text style={styles.infoText}>文件大小和尺寸只能用于筛选候选；必须经过内容哈希校验才能确认完全重复。只会对你亲自标记的照片发起系统回收站请求；你还需要在 Android 系统弹窗中再次确认。</Text></View>
