@@ -115,8 +115,8 @@ export async function savePhotoBatch(photos: LocalPhoto[], scanId: string) {
         scanId
       );
     }
-  
-  });}
+  });
+}
 
 export async function removePhotosFromIndex(assetIds: string[]) {
   const uniqueIds = Array.from(new Set(assetIds.filter((id) => typeof id === "string" && id.length > 0)));
