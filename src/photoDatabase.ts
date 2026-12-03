@@ -896,7 +896,15 @@ export async function saveVideoHashFailure(video: VideoDuplicateItem, scanId: st
 export async function getVideoHashFailureCount(scanId: string): Promise<number> {
   const db = await getDatabase();
   const row = await db.getFirstAsync<{ count: number }>(
-    "SELECT COUNT(*) AS count FROM video_hash_failures WHERE scan_id=?",
+    `SELECT COUNT(*) AS count FROM video_hash_failures f
+     INNER JOIN videos v ON v.asset_id=f.asset_id
+       AND v.last_seen_scan_id=f.scan_id
+       AND v.modification_time=f.modification_time
+       AND v.file_size=f.file_size
+       AND v.width=f.width AND v.height=f.height AND v.duration=f.duration
+     WHERE f.scan_id=?
+       AND EXISTS (SELECT 1 FROM videos peer WHERE peer.last_seen_scan_id=v.last_seen_scan_id
+         AND peer.file_size=v.file_size AND peer.asset_id!=v.asset_id)`,
     scanId
   );
   return row?.count ?? 0;
