@@ -28,9 +28,6 @@
           ]
         }
       ]
-    ],
-    "autolinking": {
-      "nativeModulesDir": "./modules"
-    }
+    ]
   }
 }
