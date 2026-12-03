@@ -122,10 +122,12 @@ export function useVideoLibrary() {
         const indexedById = new Map(indexedRows.map((row) => [row.id, row]));
         const batch: LocalVideoRecord[] = await Promise.all(page.assets.map(async (asset) => {
           const known = indexedById.get(asset.id);
+          const duration = Math.max(0, asset.duration || 0);
           const unchanged = known !== undefined
             && known.modificationTime === asset.modificationTime
             && known.width === asset.width
-            && known.height === asset.height;
+            && known.height === asset.height
+            && known.duration === duration;
           let fileSize: number | undefined = unchanged && known.fileSize !== null
             ? known.fileSize
             : undefined;
@@ -153,7 +155,7 @@ export function useVideoLibrary() {
             height: asset.height,
             creationTime: asset.creationTime,
             modificationTime: asset.modificationTime,
-            duration: Math.max(0, asset.duration || 0),
+            duration,
             fileSize
           };
         }));
