@@ -163,9 +163,14 @@ export async function getUnhashedCandidatePhotos(scanId: string, limit = 50) {
   `, scanId, limit);
 }
 
-export async function saveContentHash(assetId: string, hash: string) {
+export async function saveContentHash(assetId: string, hash: string, scanId: string) {
   const db = await getDatabase();
-  await db.runAsync("UPDATE photos SET content_hash = ? WHERE asset_id = ?", hash, assetId);
+  await db.runAsync(
+    "UPDATE photos SET content_hash = ? WHERE asset_id = ? AND last_seen_scan_id = ?",
+    hash,
+    assetId,
+    scanId
+  );
 }
 
 export async function getUnhashedPerceptualPhotos(scanId: string, limit = 30) {
@@ -191,21 +196,23 @@ export async function getUnhashedPerceptualPhotos(scanId: string, limit = 30) {
   `, scanId, scanId, limit);
 }
 
-export async function savePerceptualHash(assetId: string, hash: string) {
+export async function savePerceptualHash(assetId: string, hash: string, scanId: string) {
   const db = await getDatabase();
   await db.runAsync(
-    "UPDATE photos SET perceptual_hash = ? WHERE asset_id = ?",
+    "UPDATE photos SET perceptual_hash = ? WHERE asset_id = ? AND last_seen_scan_id = ?",
     hash,
-    assetId
+    assetId,
+    scanId
   );
 }
 
-export async function markPerceptualHashError(assetId: string, message: string) {
+export async function markPerceptualHashError(assetId: string, message: string, scanId: string) {
   const db = await getDatabase();
   await db.runAsync(
-    "UPDATE photos SET perceptual_error = ? WHERE asset_id = ? AND perceptual_hash IS NULL",
+    "UPDATE photos SET perceptual_error = ? WHERE asset_id = ? AND last_seen_scan_id = ? AND perceptual_hash IS NULL",
     message.slice(0, 300),
-    assetId
+    assetId,
+    scanId
   );
 }
 
