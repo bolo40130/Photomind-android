@@ -26,7 +26,7 @@ private const val TRASH_REQUEST_LIMIT = 500
 
 class PhotoFeaturesModule : Module() {
   private val trashRequestLock = Any()
-  private var nextTrashRequestCode = 7341
+  private var nextTrashRequestCode = (System.nanoTime() % 50000L).toInt() + 10000
   private var pendingTrashRequestCode: Int? = null
   private var pendingTrashPromise: Promise? = null
   private var pendingTrashAssetIds: List<String> = emptyList()
@@ -125,7 +125,7 @@ class PhotoFeaturesModule : Module() {
           throw IllegalStateException("已有一个回收站请求正在等待系统确认。")
         }
         val requestCode = nextTrashRequestCode
-        nextTrashRequestCode = if (nextTrashRequestCode >= 60000) 7341 else nextTrashRequestCode + 1
+        nextTrashRequestCode = if (nextTrashRequestCode >= 59999) 10000 else nextTrashRequestCode + 1
         pendingTrashRequestCode = requestCode
         pendingTrashAssetIds = media.map { it.assetId }
         pendingTrashMediaUris = media.map { it.uri.toString() }
