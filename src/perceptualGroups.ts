@@ -79,56 +79,44 @@ export function buildPerceptualGroups(
   }
   if (!root) return [];
 
-  const parents = photos.map((_, index) => index);
-  const find = (value: number): number => {
-    let current = value;
-    while (parents[current] !== current) {
-      parents[current] = parents[parents[current]];
-      current = parents[current];
-    }
-    return current;
-  };
-  const union = (left: number, right: number) => {
-    const leftRoot = find(left);
-    const rightRoot = find(right);
-    if (leftRoot !== rightRoot) parents[rightRoot] = leftRoot;
-  };
+  const assigned = new Set<number>();
+  const groups: PerceptualCandidateGroup[] = [];
 
-  const pendingNodes: HashNode[] = [root];
-  while (pendingNodes.length > 0) {
-    const node = pendingNodes.pop() as HashNode;
+  for (let index = 0; index < photos.length; index += 1) {
+    if (assigned.has(index)) continue;
+    const representative = photos[index];
+    const representativeHash = representative.perceptualHash.toLowerCase();
+    if (!/^[0-9a-f]{16}$/.test(representativeHash)) {
+      assigned.add(index);
+      continue;
+    }
+
     const neighbors: HashNode[] = [];
-    findNeighbors(root, node.hash, threshold, neighbors);
+    findNeighbors(root, representativeHash, threshold, neighbors);
+    const memberIndices = new Set<number>();
     for (const neighbor of neighbors) {
-      if (neighbor === node) continue;
-      for (const leftIndex of node.indices) {
-        for (const rightIndex of neighbor.indices) union(leftIndex, rightIndex);
+      for (const memberIndex of neighbor.indices) {
+        if (!assigned.has(memberIndex)) memberIndices.add(memberIndex);
       }
     }
-    for (const child of node.children.values()) pendingNodes.push(child);
-  }
 
-  const components = new Map<number, number[]>();
-  for (let index = 0; index < photos.length; index += 1) {
-    if (!/^[0-9a-f]{16}$/i.test(photos[index].perceptualHash)) continue;
-    const parent = find(index);
-    const component = components.get(parent) ?? [];
-    component.push(index);
-    components.set(parent, component);
-  }
+    if (memberIndices.size < 2) {
+      assigned.add(index);
+      continue;
+    }
 
-  const groups: PerceptualCandidateGroup[] = [];
-  for (const indices of components.values()) {
-    if (indices.length < 2) continue;
-    const members = indices.map((index) => photos[index]);
-    const representativeHash = members[0].perceptualHash;
+    const orderedIndices = Array.from(memberIndices).sort(
+      (left, right) => photos[right].creationTime - photos[left].creationTime
+    );
+    const members = orderedIndices.map((memberIndex) => photos[memberIndex]);
     const maxRepresentativeDistance = members.reduce(
       (maximum, photo) => Math.max(maximum, hammingDistance(representativeHash, photo.perceptualHash)),
       0
     );
-    members.sort((left, right) => right.creationTime - left.creationTime);
+
+    for (const memberIndex of orderedIndices) assigned.add(memberIndex);
     groups.push({
-      key: `phash-${members[0].id}`,
+      key: `phash-${representative.id}`,
       photos: members.map(({ perceptualHash: _hash, ...photo }) => photo),
       maxRepresentativeDistance
     });
