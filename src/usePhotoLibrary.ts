@@ -226,7 +226,6 @@ export function usePhotoLibrary() {
         setScannedCount(count);
         await saveScanCheckpoint(scanId, count);
         if (scanRun.current !== runId) break;
-        await saveScanCheckpoint(scanId, count);
         setTotalCount(page.totalCount);
         cursor = page.endCursor;
         hasNextPage = page.hasNextPage && batch.length > 0;

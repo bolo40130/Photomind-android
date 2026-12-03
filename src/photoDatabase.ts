@@ -56,6 +56,8 @@ async function getDatabase() {
           ON photos(last_seen_scan_id, perceptual_hash);
         CREATE INDEX IF NOT EXISTS photos_scan_content_hash
           ON photos(last_seen_scan_id, content_hash);
+        CREATE INDEX IF NOT EXISTS photos_scan_size_dimensions
+          ON photos(last_seen_scan_id, file_size, width, height);
       `);
       return db;
     })();
@@ -394,107 +396,109 @@ export type MetadataCandidateGroup = {
 
 export async function getMetadataDuplicateCandidates(scanId: string): Promise<MetadataCandidateGroup[]> {
   const db = await getDatabase();
-  const buckets = await db.getAllAsync<{
-    file_size: number;
-    width: number;
-    height: number;
+  // Rank all eligible buckets in one SQLite pass instead of issuing one
+  // additional query per bucket. Keep the existing UI bounds.
+  const rows = await db.getAllAsync<{
+    file_size: number; width: number; height: number; asset_id: string;
+    uri: string; filename: string; creation_time: number;
   }>(`
-    SELECT file_size, width, height
-    FROM photos
-    WHERE last_seen_scan_id = ? AND file_size IS NOT NULL AND file_size > 0
-      AND width > 0 AND height > 0
-    GROUP BY file_size, width, height
-    HAVING COUNT(*) > 1
-      AND SUM(CASE WHEN content_hash IS NULL THEN 1 ELSE 0 END) > 0
-    ORDER BY COUNT(*) DESC
-    LIMIT 80
-  `, scanId);
-
-  const groups: MetadataCandidateGroup[] = [];
-  for (const bucket of buckets) {
-    const rows = await db.getAllAsync<{
-      asset_id: string;
-      uri: string;
-      filename: string;
-      width: number;
-      height: number;
-      creation_time: number;
-      file_size: number;
-    }>(`
-      SELECT asset_id, uri, filename, width, height, creation_time, file_size
+    WITH eligible_buckets AS (
+      SELECT file_size, width, height, COUNT(*) AS bucket_count
       FROM photos
-      WHERE last_seen_scan_id = ? AND file_size = ? AND width = ? AND height = ?
-      ORDER BY creation_time DESC
-      LIMIT 40
-    `, scanId, bucket.file_size, bucket.width, bucket.height);
+      WHERE last_seen_scan_id = ? AND file_size IS NOT NULL AND file_size > 0
+        AND width > 0 AND height > 0
+      GROUP BY file_size, width, height
+      HAVING COUNT(*) > 1
+        AND SUM(CASE WHEN content_hash IS NULL THEN 1 ELSE 0 END) > 0
+      ORDER BY bucket_count DESC, file_size DESC, width DESC, height DESC
+      LIMIT 80
+    ),
+    ranked_photos AS (
+      SELECT p.file_size, p.width, p.height, p.asset_id, p.uri, p.filename,
+        p.creation_time,
+        ROW_NUMBER() OVER (
+          PARTITION BY p.file_size, p.width, p.height
+          ORDER BY p.creation_time DESC, p.asset_id ASC
+        ) AS photo_rank
+      FROM photos p
+      INNER JOIN eligible_buckets b
+        ON b.file_size = p.file_size AND b.width = p.width AND b.height = p.height
+      WHERE p.last_seen_scan_id = ?
+    )
+    SELECT file_size, width, height, asset_id, uri, filename, creation_time
+    FROM ranked_photos
+    WHERE photo_rank <= 40
+    ORDER BY file_size DESC, width DESC, height DESC, creation_time DESC, asset_id ASC
+  `, scanId, scanId);
 
-    if (rows.length < 2) continue;
-    groups.push({
-      key: `${bucket.file_size}-${bucket.width}x${bucket.height}`,
-      fileSize: bucket.file_size,
-      width: bucket.width,
-      height: bucket.height,
-      photos: rows.map((row) => ({
-        id: row.asset_id,
-        uri: row.uri,
-        filename: row.filename,
-        width: row.width,
-        height: row.height,
-        creationTime: row.creation_time,
-        fileSize: row.file_size
-      }))
+  const groups = new Map<string, MetadataCandidateGroup>();
+  for (const row of rows) {
+    const key = `${row.file_size}-${row.width}x${row.height}`;
+    let group = groups.get(key);
+    if (!group) {
+      group = { key, fileSize: row.file_size, width: row.width, height: row.height, photos: [] };
+      groups.set(key, group);
+    }
+    group.photos.push({
+      id: row.asset_id, uri: row.uri, filename: row.filename,
+      width: row.width, height: row.height,
+      creationTime: row.creation_time, fileSize: row.file_size
     });
   }
-  return groups;
+  return Array.from(groups.values()).filter((group) => group.photos.length > 1);
 }
 
 export async function getExactDuplicateGroups(scanId: string): Promise<MetadataCandidateGroup[]> {
   const db = await getDatabase();
-  const hashes = await db.getAllAsync<{ content_hash: string }>(`
-    SELECT content_hash
-    FROM photos
-    WHERE last_seen_scan_id = ? AND content_hash IS NOT NULL
-    GROUP BY content_hash
-    HAVING COUNT(*) > 1
-    ORDER BY COUNT(*) DESC
-    LIMIT 100
-  `, scanId);
-
-  const groups: MetadataCandidateGroup[] = [];
-  for (const item of hashes) {
-    const rows = await db.getAllAsync<{
-      asset_id: string;
-      uri: string;
-      filename: string;
-      width: number;
-      height: number;
-      creation_time: number;
-      file_size: number;
-    }>(`
-      SELECT asset_id, uri, filename, width, height, creation_time, file_size
+  // Fetch the top 100 confirmed hash groups in one windowed query, avoiding
+  // the previous N+1 pattern of one query per duplicate group.
+  const rows = await db.getAllAsync<{
+    content_hash: string; asset_id: string; uri: string; filename: string;
+    width: number; height: number; creation_time: number; file_size: number;
+  }>(`
+    WITH eligible_hashes AS (
+      SELECT content_hash, COUNT(*) AS hash_count
       FROM photos
-      WHERE last_seen_scan_id = ? AND content_hash = ?
-      ORDER BY creation_time DESC
-      LIMIT 40
-    `, scanId, item.content_hash);
-    if (rows.length < 2) continue;
-    groups.push({
-      key: item.content_hash,
-      fileSize: rows[0].file_size,
-      width: rows[0].width,
-      height: rows[0].height,
-      photos: rows.map((row) => ({
-        id: row.asset_id,
-        uri: row.uri,
-        filename: row.filename,
-        width: row.width,
-        height: row.height,
-        creationTime: row.creation_time,
-        fileSize: row.file_size
-      }))
+      WHERE last_seen_scan_id = ? AND content_hash IS NOT NULL
+      GROUP BY content_hash
+      HAVING COUNT(*) > 1
+      ORDER BY hash_count DESC, content_hash ASC
+      LIMIT 100
+    ),
+    ranked_photos AS (
+      SELECT p.content_hash, p.asset_id, p.uri, p.filename, p.width, p.height,
+        p.creation_time, p.file_size,
+        ROW_NUMBER() OVER (
+          PARTITION BY p.content_hash
+          ORDER BY p.creation_time DESC, p.asset_id ASC
+        ) AS photo_rank
+      FROM photos p
+      INNER JOIN eligible_hashes h ON h.content_hash = p.content_hash
+      WHERE p.last_seen_scan_id = ?
+    )
+    SELECT content_hash, asset_id, uri, filename, width, height, creation_time, file_size
+    FROM ranked_photos
+    WHERE photo_rank <= 40
+    ORDER BY content_hash ASC, creation_time DESC, asset_id ASC
+  `, scanId, scanId);
+
+  const groups = new Map<string, MetadataCandidateGroup>();
+  for (const row of rows) {
+    let group = groups.get(row.content_hash);
+    if (!group) {
+      group = {
+        key: row.content_hash, fileSize: row.file_size ?? 0,
+        width: row.width, height: row.height, photos: []
+      };
+      groups.set(row.content_hash, group);
+    }
+    group.photos.push({
+      id: row.asset_id, uri: row.uri, filename: row.filename,
+      width: row.width, height: row.height,
+      creationTime: row.creation_time, fileSize: row.file_size ?? 0
     });
   }
-  return groups;
+  return Array.from(groups.values()).filter((group) => group.photos.length > 1);
 }
 
 export type BurstCandidateGroup = {
