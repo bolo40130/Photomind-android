@@ -796,6 +796,15 @@ export async function getMoreDuplicateVideoItems(scanId: string, contentHash: st
   }));
 }
 
+export async function getIndexedVideoCount(scanId: string): Promise<number> {
+  const db = await getDatabase();
+  const row = await db.getFirstAsync<{ count: number }>(
+    "SELECT COUNT(*) AS count FROM videos WHERE last_seen_scan_id=?",
+    scanId
+  );
+  return row?.count ?? 0;
+}
+
 export async function getLastCompletedVideoScanId() {
   const db=await getDatabase();
   const row=await db.getFirstAsync<{state_value:string}>("SELECT state_value FROM scan_state WHERE state_key='last_completed_video_scan_id'");
