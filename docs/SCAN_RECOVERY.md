@@ -20,6 +20,12 @@ No build, test, workflow, or APK validation is performed during intermediate dev
 
 For each MediaLibrary page, the scanner fetches compact indexed metadata for the page's asset IDs. When modification timestamp and dimensions match, it reuses the stored file size instead of opening a File handle for another metadata stat. New/changed assets and assets with an unknown stored size are checked locally. The MediaLibrary modification timestamp is stored consistently as the change-detection key. This avoids redundant file-stat operations but intentionally does not skip full enumeration: a complete scan still needs to see every accessible asset before stale rows can safely be reconciled.
 
+## Photo hash-stage recovery
+
+After the complete photo enumeration and stale-row reconciliation succeed, PhotoMind writes the generation to `pending_photo_hash_scan_id` before promoting it to the last completed enumeration. Each successful SHA-256 digest is saved immediately. On app launch, a pending photo hash generation is resumed before the previous completed generation is displayed.
+
+The pending photo marker is cleared only when no eligible duplicate candidates remain and there are no current-signature hash failures. Unreadable photos are recorded with their media signature and bounded retry delay, while other candidates continue. If Android terminates the app, the next launch resumes the remaining candidate queue without repeating full MediaLibrary enumeration. If the native hash module is unavailable, the marker remains for a later installation that includes it. Database write failures abort recovery rather than being recorded as media-read failures.
+
 ## Video hash-stage recovery
 
 Video scanning has a separate index and recovery marker. After all accessible video pages have been enumerated and stale-row reconciliation has completed, PhotoMind persists the completed enumeration's scan ID as `pending_video_hash_scan_id` before hashing begins.
