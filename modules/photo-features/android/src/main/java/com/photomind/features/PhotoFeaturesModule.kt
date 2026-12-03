@@ -46,6 +46,10 @@ class PhotoFeaturesModule : Module() {
       }
     }
 
+    Function("isSystemTrashAvailable") {
+      Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+    }
+
     AsyncFunction("computePerceptualHash") { uriString: String ->
       computeHash(uriString)
     }
