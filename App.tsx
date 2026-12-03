@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import {
   View, Text, StyleSheet, ScrollView, Pressable, StatusBar,
-  Image, ActivityIndicator, Modal
+  Image, ActivityIndicator, Modal, Alert
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
@@ -12,6 +12,7 @@ import {
 } from "lucide-react-native";
 import { colors as c } from "./src/theme";
 import { usePhotoLibrary } from "./src/usePhotoLibrary";
+import { moveAssetsToTrash } from "./modules/photo-features/src";
 import type { BurstCandidateGroup, MetadataCandidateGroup, MetadataCandidatePhoto } from "./src/photoDatabase";
 import type { PerceptualCandidateGroup } from "./src/perceptualGroups";
 
@@ -134,7 +135,7 @@ function BurstPage({groups, similarityGroups, visualAnalyzing, visualProgress, v
           <Text style={styles.selectionTitle}>已标记 {selectedIds.length} 张照片</Text>
           <Text style={styles.selectionHint}>仅用于本次复核，不会删除或修改原图</Text>
         </View>
-        <Pressable onPress={()=>setSelectedIds([])} style={styles.clearSelection}><Text style={styles.clearSelectionText}>清空</Text></Pressable>
+        <Pressable onPress={onClearSelection} style={styles.clearSelection}><Text style={styles.clearSelectionText}>清空</Text></Pressable>
       </View>:null}
       {groups.length>0?<View style={styles.candidateIntro}>
         <View style={styles.candidateIntroIcon}><Layers3 size={20} color={c.mintInk}/></View>
@@ -154,7 +155,7 @@ function BurstPage({groups, similarityGroups, visualAnalyzing, visualProgress, v
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.candidatePhotos}>
           {group.photos.map((photo)=><View key={photo.id} style={styles.selectablePhoto}>
             <Pressable onPress={()=>setSelectedPhoto(photo)}><Image source={{uri:photo.uri}} style={styles.candidateThumb}/></Pressable>
-            <Pressable onPress={()=>toggleSelected(photo.id)} style={[styles.photoSelectButton,selectedIds.includes(photo.id)&&styles.photoSelectButtonActive]}>
+            <Pressable onPress={()=>onToggleSelected(photo.id)} style={[styles.photoSelectButton,selectedIds.includes(photo.id)&&styles.photoSelectButtonActive]}>
               <CheckCircle2 size={20} color={selectedIds.includes(photo.id)?c.brand:"#FFFFFF"} fill={selectedIds.includes(photo.id)?"#FFFFFF":"transparent"}/>
             </Pressable>
           </View>)}
@@ -266,7 +267,7 @@ function CategoryPage({similar, candidateGroups, exactDuplicateGroups, burstGrou
         <Text style={styles.candidateFoot}>文件属性相同 · 尚未比较实际图片内容</Text>
       </View>)}
       <Pressable onPress={onScan} style={styles.rescanButton}><ScanLine size={17} color={c.brand}/><Text style={styles.rescanText}>重新扫描相册</Text></Pressable>
-      <View style={styles.infoCard}><CircleHelp size={18} color={c.secondary}/><Text style={styles.infoText}>文件大小和尺寸只能用于筛选候选；必须经过内容哈希校验才能确认完全重复。照片选择目前仅用于复核标记，删除功能将在安全删除流程完成后开放。</Text></View>
+      <View style={styles.infoCard}><CircleHelp size={18} color={c.secondary}/><Text style={styles.infoText}>文件大小和尺寸只能用于筛选候选；必须经过内容哈希校验才能确认完全重复。只会对你亲自标记的照片发起系统回收站请求；你还需要在 Android 系统弹窗中再次确认。</Text></View>
     </> : <>
       <View style={styles.emptyPanel}>
         <View style={styles.emptyArt}><ScanSearch size={42} color={c.brand}/><View style={styles.emptySpark}><Sparkles size={17} color="#A37AD0"/></View></View>
@@ -403,7 +404,7 @@ const styles=StyleSheet.create({
   selectionBar:{flexDirection:"row",alignItems:"center",backgroundColor:"#EEF1FF",borderRadius:16,padding:13,marginBottom:13},
   selectionTitle:{fontSize:13,fontWeight:"800",color:c.brand},
   selectionHint:{fontSize:10,color:c.secondary,marginTop:4},
-  clearSelection:{paddingHorizontal:13,paddingVertical:8,borderRadius:11,backgroundColor:"#FFFFFF"},
+  clearSelection:{paddingHorizontal:13,paddingVertical:8,borderRadius:11,backgroundColor:"#FFFFFF"},\n  trashSelectionButton:{paddingHorizontal:12,paddingVertical:9,borderRadius:11,backgroundColor:"#FCE8E8",marginRight:7},\n  trashSelectionText:{fontSize:11,fontWeight:"800",color:"#B42318"},
   clearSelectionText:{fontSize:11,fontWeight:"700",color:c.brand},
   candidateThumb:{flex:1,height:104,borderRadius:11,backgroundColor:c.surfaceMuted},
   candidateFoot:{fontSize:10,color:c.muted,marginTop:10},
