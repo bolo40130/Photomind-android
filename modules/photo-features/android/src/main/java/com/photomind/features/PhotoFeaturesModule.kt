@@ -27,12 +27,11 @@ private const val TRASH_REQUEST_CODE = 7341
 private const val VIDEO_TRASH_REQUEST_CODE = 7342
 
 class PhotoFeaturesModule : Module() {
+  private val trashRequestLock = Any()
   private var pendingTrashPromise: Promise? = null
-  private var pendingTrashCount = 0
   private var pendingTrashAssetIds: List<String> = emptyList()
   private var pendingTrashMediaUris: List<String> = emptyList()
   private var pendingVideoTrashPromise: Promise? = null
-  private var pendingVideoTrashCount = 0
   private var pendingVideoTrashAssetIds: List<String> = emptyList()
   private var pendingVideoTrashMediaUris: List<String> = emptyList()
 
@@ -105,26 +104,26 @@ class PhotoFeaturesModule : Module() {
       if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
         throw IllegalStateException("Android 11 及以上版本才支持通过系统请求移入照片回收站。")
       }
-      if (pendingTrashPromise != null || pendingVideoTrashPromise != null) {
-        throw IllegalStateException("已有一个回收站请求正在等待系统确认。")
-      }
       if (assetIds.isEmpty()) throw IllegalArgumentException("请先选择需要移入回收站的照片。")
       if (assetIds.size > TRASH_REQUEST_LIMIT) throw IllegalArgumentException("单次最多选择 $TRASH_REQUEST_LIMIT 张照片，请分批操作。")
       val context = appContext.reactContext ?: throw IllegalStateException("PhotoMind Android context is unavailable.")
       val media = resolveTrashMedia(context, assetIds, mediaUris, "images")
       val request = MediaStore.createTrashRequest(context.contentResolver, media.map { it.uri }, true)
-      pendingTrashCount = media.size
-      pendingTrashAssetIds = media.map { it.assetId }
-      pendingTrashMediaUris = media.map { it.uri.toString() }
-      pendingTrashPromise = promise
-      try {
-        appContext.throwingActivity.startIntentSenderForResult(request.intentSender, TRASH_REQUEST_CODE, null, 0, 0, 0)
-      } catch (error: Throwable) {
-        pendingTrashPromise = null
-        pendingTrashCount = 0
-        pendingTrashAssetIds = emptyList()
-        pendingTrashMediaUris = emptyList()
-        throw error
+      synchronized(trashRequestLock) {
+        if (pendingTrashPromise != null || pendingVideoTrashPromise != null) {
+          throw IllegalStateException("已有一个回收站请求正在等待系统确认。")
+        }
+        pendingTrashAssetIds = media.map { it.assetId }
+        pendingTrashMediaUris = media.map { it.uri.toString() }
+        pendingTrashPromise = promise
+        try {
+          appContext.throwingActivity.startIntentSenderForResult(request.intentSender, TRASH_REQUEST_CODE, null, 0, 0, 0)
+        } catch (error: Throwable) {
+          pendingTrashPromise = null
+          pendingTrashAssetIds = emptyList()
+          pendingTrashMediaUris = emptyList()
+          throw error
+        }
       }
     }
 
@@ -132,66 +131,56 @@ class PhotoFeaturesModule : Module() {
       if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
         throw IllegalStateException("Android 11 及以上版本才支持通过系统请求移入视频回收站。")
       }
-      if (pendingTrashPromise != null || pendingVideoTrashPromise != null) {
-        throw IllegalStateException("已有一个回收站请求正在等待系统确认。")
-      }
       if (assetIds.isEmpty()) throw IllegalArgumentException("请先选择需要移入回收站的视频。")
       if (assetIds.size > TRASH_REQUEST_LIMIT) throw IllegalArgumentException("单次最多选择 $TRASH_REQUEST_LIMIT 个视频，请分批操作。")
       val context = appContext.reactContext ?: throw IllegalStateException("PhotoMind Android context is unavailable.")
       val media = resolveTrashMedia(context, assetIds, mediaUris, "video")
       val request = MediaStore.createTrashRequest(context.contentResolver, media.map { it.uri }, true)
-      pendingVideoTrashCount = media.size
-      pendingVideoTrashAssetIds = media.map { it.assetId }
-      pendingVideoTrashMediaUris = media.map { it.uri.toString() }
-      pendingVideoTrashPromise = promise
-      try {
-        appContext.throwingActivity.startIntentSenderForResult(request.intentSender, VIDEO_TRASH_REQUEST_CODE, null, 0, 0, 0)
-      } catch (error: Throwable) {
-        pendingVideoTrashPromise = null
-        pendingVideoTrashCount = 0
-        pendingVideoTrashAssetIds = emptyList()
-        pendingVideoTrashMediaUris = emptyList()
-        throw error
+      synchronized(trashRequestLock) {
+        if (pendingTrashPromise != null || pendingVideoTrashPromise != null) {
+          throw IllegalStateException("已有一个回收站请求正在等待系统确认。")
+        }
+        pendingVideoTrashAssetIds = media.map { it.assetId }
+        pendingVideoTrashMediaUris = media.map { it.uri.toString() }
+        pendingVideoTrashPromise = promise
+        try {
+          appContext.throwingActivity.startIntentSenderForResult(request.intentSender, VIDEO_TRASH_REQUEST_CODE, null, 0, 0, 0)
+        } catch (error: Throwable) {
+          pendingVideoTrashPromise = null
+          pendingVideoTrashAssetIds = emptyList()
+          pendingVideoTrashMediaUris = emptyList()
+          throw error
+        }
       }
     }
 
     OnActivityResult { _, payload ->
-      if (payload.requestCode == TRASH_REQUEST_CODE) {
-        val promise = pendingTrashPromise
-        val expectedIds = pendingTrashAssetIds
-        val expectedUris = pendingTrashMediaUris
-        pendingTrashPromise = null
-        pendingTrashCount = 0
-        pendingTrashAssetIds = emptyList()
-        pendingTrashMediaUris = emptyList()
-        if (promise != null) {
-          if (payload.resultCode != Activity.RESULT_OK) {
-            promise.resolve(mapOf("status" to "cancelled", "count" to 0, "assetIds" to emptyList<String>()))
-          } else {
-            val result = resolveConfirmedTrashIds(
-              expectedIds,
-              expectedUris
-            )
-            promise.resolve(result)
+      val pending = synchronized(trashRequestLock) {
+        when (payload.requestCode) {
+          TRASH_REQUEST_CODE -> {
+            val result = Triple(pendingTrashPromise, pendingTrashAssetIds, pendingTrashMediaUris)
+            pendingTrashPromise = null
+            pendingTrashAssetIds = emptyList()
+            pendingTrashMediaUris = emptyList()
+            result
           }
+          VIDEO_TRASH_REQUEST_CODE -> {
+            val result = Triple(pendingVideoTrashPromise, pendingVideoTrashAssetIds, pendingVideoTrashMediaUris)
+            pendingVideoTrashPromise = null
+            pendingVideoTrashAssetIds = emptyList()
+            pendingVideoTrashMediaUris = emptyList()
+            result
+          }
+          else -> null
         }
-      } else if (payload.requestCode == VIDEO_TRASH_REQUEST_CODE) {
-        val promise = pendingVideoTrashPromise
-        val expectedIds = pendingVideoTrashAssetIds
-        val expectedUris = pendingVideoTrashMediaUris
-        pendingVideoTrashPromise = null
-        pendingVideoTrashCount = 0
-        pendingVideoTrashAssetIds = emptyList()
-        pendingVideoTrashMediaUris = emptyList()
+      }
+      if (pending != null) {
+        val (promise, expectedIds, expectedUris) = pending
         if (promise != null) {
           if (payload.resultCode != Activity.RESULT_OK) {
             promise.resolve(mapOf("status" to "cancelled", "count" to 0, "assetIds" to emptyList<String>()))
           } else {
-            val result = resolveConfirmedTrashIds(
-              expectedIds,
-              expectedUris
-            )
-            promise.resolve(result)
+            promise.resolve(resolveConfirmedTrashIds(expectedIds, expectedUris))
           }
         }
       }
