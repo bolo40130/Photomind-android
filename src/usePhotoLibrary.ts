@@ -18,6 +18,8 @@ import {
   resetPerceptualHashErrors,
   removeStaleIndexedPhotos,
   saveContentHash,
+  savePhotoHashFailure,
+  getPhotoHashFailureCount,
   savePerceptualHash,
   savePhotoBatch,
   setLastCompletedScanId,
@@ -245,27 +247,36 @@ export function usePhotoLibrary() {
 
         setHashing(true);
         let processed = 0;
-        let hashFailed = false;
         if (!isSha256Available()) {
           setError("当前安装包未包含本地 SHA-256 原生模块。候选照片会保留为待校验状态，不会被误判为完全重复。");
         } else {
-          while (scanRun.current === runId && !hashFailed) {
+          while (scanRun.current === runId) {
             const pending = await getUnhashedCandidatePhotos(scanId, HASH_BATCH_SIZE);
+            if (scanRun.current !== runId) break;
             if (pending.length === 0) break;
 
             for (const photo of pending) {
               if (scanRun.current !== runId) break;
+              let digest: string;
               try {
-                const digest = await computeSha256(photo.uri);
+                digest = await computeSha256(photo.uri);
+              } catch (hashError) {
                 if (scanRun.current !== runId) break;
-                await saveContentHash(photo.id, digest, scanId);
-                processed += 1;
-                setHashingCount(processed);
-              } catch {
-                setError("部分候选照片无法读取，未将其误判为重复。稍后可以重新扫描再试。");
-                hashFailed = true;
-                break;
+                // Isolate unreadable media; one damaged file must not block other candidates.
+                await savePhotoHashFailure(photo, scanId, hashError);
+                continue;
               }
+              if (scanRun.current !== runId) break;
+              // Keep database failures distinct from media-read failures.
+              await saveContentHash(photo.id, digest, scanId);
+              processed += 1;
+              setHashingCount(processed);
+            }
+          }
+          if (scanRun.current === runId) {
+            const failures = await getPhotoHashFailureCount(scanId);
+            if (failures > 0) {
+              setError(`${failures} 张候选照片暂时无法读取，已跳过并安排稍后重试；其他照片仍会继续校验。`);
             }
           }
         }
