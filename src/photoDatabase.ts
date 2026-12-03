@@ -437,6 +437,8 @@ export type BurstCandidateGroup = {
   height: number;
   startTime: number;
   endTime: number;
+  photoIds: string[];
+  totalCount: number;
   photos: MetadataCandidatePhoto[];
 };
 
@@ -444,68 +446,88 @@ export async function getBurstCandidateGroups(scanId: string): Promise<BurstCand
   const db = await getDatabase();
   const pageSize = 500;
   const maxGapMs = 2500;
-  let offset = 0;
-  let current: MetadataCandidatePhoto[] = [];
+  let cursor: { width: number; height: number; creationTime: number; id: string } | undefined;
+  let currentIds: string[] = [];
   let currentWidth = 0;
   let currentHeight = 0;
+  let currentStartTime = 0;
   let previousTime = 0;
-  const groups: BurstCandidateGroup[] = [];
+  const references: Omit<BurstCandidateGroup, "photos">[] = [];
 
   const finishGroup = () => {
-    if (current.length >= 3 && groups.length < 100) {
-      groups.push({
-        key: `burst-${current[0].id}`,
+    if (currentIds.length >= 3 && references.length < 100) {
+      references.push({
+        key: `burst-${currentIds[0]}`,
         width: currentWidth,
         height: currentHeight,
-        startTime: current[0].creationTime,
-        endTime: current[current.length - 1].creationTime,
-        photos: current
+        startTime: currentStartTime,
+        endTime: previousTime,
+        photoIds: currentIds,
+        totalCount: currentIds.length
       });
     }
-    current = [];
+    currentIds = [];
   };
 
-  while (groups.length < 100) {
+  while (references.length < 100) {
+    const cursorClause = cursor
+      ? `AND (
+          width > ? OR
+          (width = ? AND height > ?) OR
+          (width = ? AND height = ? AND (
+            creation_time > ? OR (creation_time = ? AND asset_id > ?)
+          ))
+        )`
+      : "";
+    const params = cursor
+      ? [scanId, cursor.width, cursor.width, cursor.height, cursor.width, cursor.height,
+          cursor.creationTime, cursor.creationTime, cursor.id, pageSize]
+      : [scanId, pageSize];
     const rows = await db.getAllAsync<{
       id: string;
-      uri: string;
-      filename: string;
       width: number;
       height: number;
       creationTime: number;
-      fileSize: number | null;
     }>(`
-      SELECT asset_id AS id, uri, filename, width, height,
-        creation_time AS creationTime, file_size AS fileSize
+      SELECT asset_id AS id, width, height, creation_time AS creationTime
       FROM photos
       WHERE last_seen_scan_id = ? AND creation_time > 0
-      ORDER BY width ASC, height ASC, creation_time ASC
-      LIMIT ? OFFSET ?
-    `, scanId, pageSize, offset);
+      ${cursorClause}
+      ORDER BY width ASC, height ASC, creation_time ASC, asset_id ASC
+      LIMIT ?
+    `, ...params);
 
     if (rows.length === 0) break;
     for (const row of rows) {
-      const photo: MetadataCandidatePhoto = {
-        ...row,
-        fileSize: row.fileSize ?? 0
-      };
-      const sameSequence = current.length > 0
+      const sameSequence = currentIds.length > 0
         && row.width === currentWidth
         && row.height === currentHeight
+        && row.creationTime >= previousTime
         && row.creationTime - previousTime <= (row.creationTime > 100_000_000_000 ? maxGapMs : maxGapMs / 1000);
 
       if (!sameSequence) {
         finishGroup();
+        if (references.length >= 100) break;
         currentWidth = row.width;
         currentHeight = row.height;
+        currentStartTime = row.creationTime;
       }
-      current.push(photo);
+      currentIds.push(row.id);
       previousTime = row.creationTime;
     }
-    offset += rows.length;
-    if (rows.length < pageSize) break;
+    const last = rows[rows.length - 1];
+    cursor = { width: last.width, height: last.height, creationTime: last.creationTime, id: last.id };
+    if (rows.length < pageSize || references.length >= 100) break;
   }
 
   finishGroup();
-  return groups;
+  const displayIds = references.flatMap((group) => group.photoIds.slice(0, 24));
+  const loadedPhotos = await getPhotosByIds(displayIds);
+  const byId = new Map(loadedPhotos.map((photo) => [photo.id, photo]));
+  return references.map((group) => ({
+    ...group,
+    photos: group.photoIds.slice(0, 24)
+      .map((id) => byId.get(id))
+      .filter((photo): photo is MetadataCandidatePhoto => photo !== undefined)
+  }));
 }
