@@ -9,6 +9,7 @@ type PhotoFeaturesNativeModule = {
   computePerceptualHash(uri: string): Promise<string>;
   computeSha256(uri: string): Promise<string>;
   getVideoThumbnail(uri: string): Promise<string>;
+  getVideoFileSize(uri: string): Promise<number | null>;
   moveAssetsToTrash(assetIds: string[]): Promise<TrashResult>;
   moveVideoAssetsToTrash(assetIds: string[]): Promise<TrashResult>;
   isSystemTrashAvailable(): boolean;
@@ -70,4 +71,10 @@ export async function getVideoThumbnail(uri: string): Promise<string> {
     throw new Error("当前安装包尚未包含本地视频缩略图模块，请使用新版 Android 安装包。");
   }
   return nativeModule.getVideoThumbnail(uri);
+}
+
+export async function getVideoFileSize(uri: string): Promise<number | null> {
+  if (!uri) return null;
+  if (!nativeModule) return null;
+  return nativeModule.getVideoFileSize(uri);
 }
