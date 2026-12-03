@@ -99,18 +99,16 @@ export function usePhotoLibrary() {
     getLastCompletedScanId()
       .then(async (scanId) => {
         if (!scanId) return;
-        const [candidates, exact, bursts, perceptualGroups] = await Promise.all([
+        const [candidates, exact, bursts] = await Promise.all([
           getMetadataDuplicateCandidates(scanId),
           getExactDuplicateGroups(scanId),
-          getBurstCandidateGroups(scanId),
-          loadPerceptualGroups(scanId)
+          getBurstCandidateGroups(scanId)
         ]);
         if (active) {
           setActiveScanId(scanId);
           setCandidateGroups(candidates);
           setExactDuplicateGroups(exact);
           setBurstGroups(bursts);
-          setSimilarityGroups(perceptualGroups);
         }
       })
       .catch(() => {
@@ -239,16 +237,14 @@ export function usePhotoLibrary() {
         }
         await setLastCompletedScanId(scanId);
         setActiveScanId(scanId);
-        const [initialCandidates, initialExact, initialBursts, initialPerceptualGroups] = await Promise.all([
+        const [initialCandidates, initialExact, initialBursts] = await Promise.all([
           getMetadataDuplicateCandidates(scanId),
           getExactDuplicateGroups(scanId),
-          getBurstCandidateGroups(scanId),
-          loadPerceptualGroups(scanId)
+          getBurstCandidateGroups(scanId)
         ]);
         setCandidateGroups(initialCandidates);
         setExactDuplicateGroups(initialExact);
         setBurstGroups(initialBursts);
-        setSimilarityGroups(initialPerceptualGroups);
 
         setHashing(true);
         let processed = 0;
