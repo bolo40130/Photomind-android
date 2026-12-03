@@ -5,6 +5,8 @@ import android.content.ContentUris
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
+import android.media.MediaMetadataRetriever
+import android.util.Base64
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
@@ -12,6 +14,7 @@ import androidx.exifinterface.media.ExifInterface
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import java.io.ByteArrayOutputStream
 import java.security.MessageDigest
 import java.util.Locale
 import kotlin.math.PI
@@ -39,6 +42,27 @@ class PhotoFeaturesModule : Module() {
     }
     AsyncFunction("computeSha256") { uriString: String ->
       computeSha256(uriString)
+    }
+
+    AsyncFunction("getVideoThumbnail") { uriString: String ->
+      val context = appContext.reactContext
+        ?: throw IllegalStateException("PhotoMind Android context is unavailable.")
+      val retriever = MediaMetadataRetriever()
+      try {
+        retriever.setDataSource(context, Uri.parse(uriString))
+        val frame = retriever.getFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+          ?: throw IllegalArgumentException("无法生成该视频的预览缩略图。")
+        val output = ByteArrayOutputStream()
+        try {
+          frame.compress(Bitmap.CompressFormat.JPEG, 72, output)
+          Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
+        } finally {
+          frame.recycle()
+          output.close()
+        }
+      } finally {
+        retriever.release()
+      }
     }
 
     AsyncFunction("moveAssetsToTrash") { assetIds: List<String>, promise: Promise ->
