@@ -8,6 +8,7 @@ type TrashResult = {
 type PhotoFeaturesNativeModule = {
   computePerceptualHash(uri: string): Promise<string>;
   moveAssetsToTrash(assetIds: string[]): Promise<TrashResult>;
+  isSystemTrashAvailable(): boolean;
 };
 
 let nativeModule: PhotoFeaturesNativeModule | null = null;
@@ -22,7 +23,7 @@ export function isPerceptualHashAvailable() {
 }
 
 export function isSystemTrashAvailable() {
-  return nativeModule !== null;
+  return nativeModule?.isSystemTrashAvailable() === true;
 }
 
 export async function computePerceptualHash(uri: string): Promise<string> {
