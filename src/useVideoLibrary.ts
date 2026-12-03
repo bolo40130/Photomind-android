@@ -7,6 +7,9 @@ import {
   getIndexedVideoMetadata,
   getIndexedVideoCount,
   getLastCompletedVideoScanId,
+  getPendingVideoHashScanId,
+  setPendingVideoHashScanId,
+  clearPendingVideoHashScanId,
   getUnhashedVideoCandidates,
   removeStaleIndexedVideos,
   saveVideoBatch,
@@ -19,6 +22,35 @@ import { computeSha256, getVideoFileSize, isSha256Available } from "../modules/p
 
 const PAGE_SIZE = 80;
 const HASH_BATCH_SIZE = 20;
+
+type VideoHashResult = "complete" | "failed" | "unavailable" | "cancelled";
+
+async function hashPendingVideos(
+  scanId: string,
+  isCurrent: () => boolean,
+  onProgress: (processed: number) => void
+): Promise<VideoHashResult> {
+  if (!isSha256Available()) return "unavailable";
+  let processed = 0;
+  while (isCurrent()) {
+    const pending = await getUnhashedVideoCandidates(scanId, HASH_BATCH_SIZE);
+    if (!isCurrent()) return "cancelled";
+    if (pending.length === 0) return "complete";
+    for (const video of pending) {
+      if (!isCurrent()) return "cancelled";
+      try {
+        const digest = await computeSha256(video.uri);
+        if (!isCurrent()) return "cancelled";
+        await saveVideoContentHash(video.id, digest, scanId);
+        processed += 1;
+        onProgress(processed);
+      } catch {
+        return "failed";
+      }
+    }
+  }
+  return "cancelled";
+}
 
 export function useVideoLibrary() {
   const [permission, setPermission] = useState<"unknown" | "granted" | "limited" | "denied">("unknown");
@@ -40,23 +72,58 @@ export function useVideoLibrary() {
 
   useEffect(() => {
     let active = true;
-    getLastCompletedVideoScanId()
-      .then(async (scanId) => {
-        if (!scanId) return;
-        const [groups, count] = await Promise.all([
-          getExactDuplicateVideoGroups(scanId),
-          getIndexedVideoCount(scanId)
-        ]);
-        if (active) {
-          setActiveScanId(scanId);
+    const runId = ++scanRun.current;
+    const isCurrent = () => active && scanRun.current === runId;
+
+    const restoreIndex = async () => {
+      const pendingScanId = await getPendingVideoHashScanId();
+      if (pendingScanId && isCurrent()) {
+        const count = await getIndexedVideoCount(pendingScanId);
+        if (!isCurrent()) return;
+        setActiveScanId(pendingScanId);
+        setTotalCount(count);
+        setScannedCount(count);
+        setScanning(false);
+        setHashing(true);
+        const result = await hashPendingVideos(
+          pendingScanId,
+          isCurrent,
+          (processed) => setHashingCount(processed)
+        );
+        if (!isCurrent()) return;
+        if (result === "complete") {
+          await setLastCompletedVideoScanId(pendingScanId);
+          await clearPendingVideoHashScanId(pendingScanId);
+          const groups = await getExactDuplicateVideoGroups(pendingScanId);
+          if (!isCurrent()) return;
           setDuplicateGroups(groups);
-          setTotalCount(count);
-          setScannedCount(count);
+          setActiveScanId(pendingScanId);
+        } else if (result === "failed") {
+          setError("已恢复上次视频扫描，但部分文件仍无法计算哈希。保留待重试状态，请重新尝试扫描。");
+        } else if (result === "unavailable") {
+          setError("检测到未完成的视频哈希任务，但当前安装包未包含 SHA-256 原生模块。任务已保留，安装完整版本后可继续。");
         }
-      })
-      .catch(() => {
-        // A missing local video index must not block app startup.
-      });
+        setHashing(false);
+        return;
+      }
+
+      const scanId = await getLastCompletedVideoScanId();
+      if (!scanId || !isCurrent()) return;
+      const [groups, count] = await Promise.all([
+        getExactDuplicateVideoGroups(scanId),
+        getIndexedVideoCount(scanId)
+      ]);
+      if (isCurrent()) {
+        setActiveScanId(scanId);
+        setDuplicateGroups(groups);
+        setTotalCount(count);
+        setScannedCount(count);
+      }
+    };
+
+    restoreIndex().catch(() => {
+      if (isCurrent()) setError("恢复本地视频索引失败，但不会影响照片功能。你可以重新扫描视频。");
+    });
     return () => { active = false; };
   }, []);
 
@@ -184,36 +251,25 @@ export function useVideoLibrary() {
         if (response.accessPrivileges !== "limited") {
           await removeStaleIndexedVideos(scanId);
         }
+        // Persist the fully indexed generation before hashing so a process death
+        // can resume the remaining candidates without re-enumerating the library.
+        await setPendingVideoHashScanId(scanId);
         setHashing(true);
-        let processed = 0;
-        let hashFailed = false;
-        if (!isSha256Available()) {
-          setError("当前安装包未包含本地 SHA-256 原生模块。视频候选会保留为待校验状态，不会被误判为完全重复。");
-        } else {
-          while (scanRun.current === runId && !hashFailed) {
-            const pending = await getUnhashedVideoCandidates(scanId, HASH_BATCH_SIZE);
-            if (pending.length === 0) break;
-            for (const video of pending) {
-              if (scanRun.current !== runId) break;
-              try {
-                const digest = await computeSha256(video.uri);
-                if (scanRun.current !== runId) break;
-                await saveVideoContentHash(video.id, digest, scanId);
-                processed += 1;
-                setHashingCount(processed);
-              } catch {
-                setError("部分视频无法读取或计算哈希，未将其误判为完全重复。请稍后重新扫描。");
-                hashFailed = true;
-                break;
-              }
-            }
-          }
-        }
+        const hashResult = await hashPendingVideos(
+          scanId,
+          () => scanRun.current === runId,
+          (processed) => setHashingCount(processed)
+        );
 
         if (scanRun.current === runId) {
-          if (!hashFailed && isSha256Available()) {
+          if (hashResult === "complete") {
             await setLastCompletedVideoScanId(scanId);
+            await clearPendingVideoHashScanId(scanId);
             setActiveScanId(scanId);
+          } else if (hashResult === "failed") {
+            setError("部分视频无法读取或计算哈希，未将其误判为完全重复。未完成任务已保存，重新打开应用或再次扫描可重试。");
+          } else if (hashResult === "unavailable") {
+            setError("当前安装包未包含本地 SHA-256 原生模块。视频索引已保存，哈希任务会保留待恢复状态。");
           }
           await refreshGroups(scanId);
         }
