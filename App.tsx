@@ -13,6 +13,7 @@ import {
 import { colors as c } from "./src/theme";
 import { usePhotoLibrary } from "./src/usePhotoLibrary";
 import { moveAssetsToTrash } from "./modules/photo-features/src";
+import { moveAssetsToTrash } from "./modules/photo-features/src";
 import type { BurstCandidateGroup, MetadataCandidateGroup, MetadataCandidatePhoto } from "./src/photoDatabase";
 import type { PerceptualCandidateGroup } from "./src/perceptualGroups";
 
@@ -110,10 +111,8 @@ function formatBurstDuration(startTime:number,endTime:number) {
   return (startTime > 100_000_000_000 ? elapsed / 1000 : elapsed).toFixed(1);
 }
 
-function BurstPage({groups, similarityGroups, visualAnalyzing, visualProgress, visualError, onAnalyze, onCancelAnalyze, onScan}:{groups:BurstCandidateGroup[];similarityGroups:PerceptualCandidateGroup[];visualAnalyzing:boolean;visualProgress:number;visualError:string|null;onAnalyze:()=>void;onCancelAnalyze:()=>void;onScan:()=>void}) {
+function BurstPage({groups, similarityGroups, visualAnalyzing, visualProgress, visualError, selectedIds, onToggleSelected, onClearSelection, onMoveToTrash, onAnalyze, onCancelAnalyze, onScan}:{groups:BurstCandidateGroup[];similarityGroups:PerceptualCandidateGroup[];visualAnalyzing:boolean;visualProgress:number;visualError:string|null;selectedIds:string[];onToggleSelected:(id:string)=>void;onClearSelection:()=>void;onMoveToTrash:()=>void;onAnalyze:()=>void;onCancelAnalyze:()=>void;onScan:()=>void}) {
   const [selectedPhoto, setSelectedPhoto] = useState<MetadataCandidatePhoto | null>(null);
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const toggleSelected = (id:string) => setSelectedIds((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
   return <ScrollView contentContainerStyle={styles.content}>
     <Header title="相似照片" subtitle="视觉相似建议与时间线索分开展示，逐组检查"/>
     <View style={styles.visualAnalysisCard}>
@@ -133,8 +132,9 @@ function BurstPage({groups, similarityGroups, visualAnalyzing, visualProgress, v
       {selectedIds.length>0?<View style={styles.selectionBar}>
         <View style={{flex:1}}>
           <Text style={styles.selectionTitle}>已标记 {selectedIds.length} 张照片</Text>
-          <Text style={styles.selectionHint}>仅用于本次复核，不会删除或修改原图</Text>
+          <Text style={styles.selectionHint}>将由 Android 系统再次确认后移入回收站</Text>
         </View>
+        <Pressable onPress={onMoveToTrash} style={styles.trashSelectionButton}><Text style={styles.trashSelectionText}>移入回收站</Text></Pressable>
         <Pressable onPress={onClearSelection} style={styles.clearSelection}><Text style={styles.clearSelectionText}>清空</Text></Pressable>
       </View>:null}
       {groups.length>0?<View style={styles.candidateIntro}>
@@ -173,7 +173,7 @@ function BurstPage({groups, similarityGroups, visualAnalyzing, visualProgress, v
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.candidatePhotos}>
           {group.photos.map((photo)=><View key={photo.id} style={styles.selectablePhoto}>
             <Pressable onPress={()=>setSelectedPhoto(photo)}><Image source={{uri:photo.uri}} style={styles.candidateThumb}/></Pressable>
-            <Pressable onPress={()=>toggleSelected(photo.id)} style={[styles.photoSelectButton,selectedIds.includes(photo.id)&&styles.photoSelectButtonActive]}>
+            <Pressable onPress={()=>onToggleSelected(photo.id)} style={[styles.photoSelectButton,selectedIds.includes(photo.id)&&styles.photoSelectButtonActive]}>
               <CheckCircle2 size={20} color={selectedIds.includes(photo.id)?c.brand:"#FFFFFF"} fill={selectedIds.includes(photo.id)?"#FFFFFF":"transparent"}/>
             </Pressable>
           </View>)}
@@ -211,7 +211,27 @@ function CategoryPage({similar, candidateGroups, exactDuplicateGroups, burstGrou
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const toggleSelected = (id:string) => setSelectedIds((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
   const selectedCount = selectedIds.length;
-  if (similar) return <BurstPage groups={burstGroups} similarityGroups={similarityGroups} visualAnalyzing={visualAnalyzing} visualProgress={visualProgress} visualError={visualError} onAnalyze={onAnalyze} onCancelAnalyze={onCancelAnalyze} onScan={onScan}/>;
+  const confirmTrash = () => {
+    if (selectedIds.length === 0) return;
+    Alert.alert("移入系统回收站", `确定将选中的 ${selectedIds.length} 张照片移入系统回收站？系统还会显示一次确认窗口。`, [
+      {text:"再检查一下", style:"cancel"},
+      {text:"继续", style:"destructive", onPress:async()=>{
+        try {
+          const result = await moveAssetsToTrash(selectedIds);
+          if (result.status === "trashed") {
+            setSelectedIds([]);
+            Alert.alert("已移入系统回收站", `系统已确认处理 ${result.count} 张照片。你可以在设备相册的回收站中查看。`);
+            onScan();
+          } else {
+            Alert.alert("操作已取消", "系统没有移动任何照片。");
+          }
+        } catch (error) {
+          Alert.alert("无法移入回收站", error instanceof Error ? error.message : "请重新扫描相册后再试。");
+        }
+      }}
+    ]);
+  };
+  if (similar) return <BurstPage groups={burstGroups} similarityGroups={similarityGroups} visualAnalyzing={visualAnalyzing} visualProgress={visualProgress} visualError={visualError} selectedIds={selectedIds} onToggleSelected={toggleSelected} onClearSelection={()=>setSelectedIds([])} onMoveToTrash={confirmTrash} onAnalyze={onAnalyze} onCancelAnalyze={onCancelAnalyze} onScan={onScan}/>;
   const hasResults = !similar && (candidateGroups.length > 0 || exactDuplicateGroups.length > 0);
   return <ScrollView contentContainerStyle={styles.content}>
     <Header title={similar?"相似照片":"重复照片"} subtitle={similar?"挑选最满意的一张，整理相似与连拍照片":"先筛选疑似重复项，再进行内容校验"}/>
@@ -226,8 +246,9 @@ function CategoryPage({similar, candidateGroups, exactDuplicateGroups, burstGrou
       {selectedCount>0?<View style={styles.selectionBar}>
         <View style={{flex:1}}>
           <Text style={styles.selectionTitle}>已标记 {selectedCount} 张照片</Text>
-          <Text style={styles.selectionHint}>仅用于本次复核，不会删除或修改原图</Text>
+          <Text style={styles.selectionHint}>将由 Android 系统再次确认后移入回收站</Text>
         </View>
+        <Pressable onPress={confirmTrash} style={styles.trashSelectionButton}><Text style={styles.trashSelectionText}>移入回收站</Text></Pressable>
         <Pressable onPress={()=>setSelectedIds([])} style={styles.clearSelection}><Text style={styles.clearSelectionText}>清空</Text></Pressable>
       </View>:null}
       {exactDuplicateGroups.map((group)=><View key={group.key} style={styles.candidateCard}>
@@ -404,7 +425,9 @@ const styles=StyleSheet.create({
   selectionBar:{flexDirection:"row",alignItems:"center",backgroundColor:"#EEF1FF",borderRadius:16,padding:13,marginBottom:13},
   selectionTitle:{fontSize:13,fontWeight:"800",color:c.brand},
   selectionHint:{fontSize:10,color:c.secondary,marginTop:4},
-  clearSelection:{paddingHorizontal:13,paddingVertical:8,borderRadius:11,backgroundColor:"#FFFFFF"},\n  trashSelectionButton:{paddingHorizontal:12,paddingVertical:9,borderRadius:11,backgroundColor:"#FCE8E8",marginRight:7},\n  trashSelectionText:{fontSize:11,fontWeight:"800",color:"#B42318"},
+  clearSelection:{paddingHorizontal:13,paddingVertical:8,borderRadius:11,backgroundColor:"#FFFFFF"},
+  trashSelectionButton:{paddingHorizontal:12,paddingVertical:9,borderRadius:11,backgroundColor:"#FCE8E8",marginRight:7},
+  trashSelectionText:{fontSize:11,fontWeight:"800",color:"#B42318"},\n  trashSelectionButton:{paddingHorizontal:12,paddingVertical:9,borderRadius:11,backgroundColor:"#FCE8E8",marginRight:7},\n  trashSelectionText:{fontSize:11,fontWeight:"800",color:"#B42318"},
   clearSelectionText:{fontSize:11,fontWeight:"700",color:c.brand},
   candidateThumb:{flex:1,height:104,borderRadius:11,backgroundColor:c.surfaceMuted},
   candidateFoot:{fontSize:10,color:c.muted,marginTop:10},
