@@ -42,6 +42,17 @@ class PhotoFeaturesModule : Module() {
       Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
     }
 
+    Function("hasDetachedExternalVolumes") {
+      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+        false
+      } else {
+        val context = appContext.reactContext
+          ?: throw IllegalStateException("PhotoMind Android context is unavailable.")
+        val mountedVolumes = MediaStore.getExternalVolumeNames(context)
+        MediaStore.getRecentExternalVolumeNames(context).any { it !in mountedVolumes }
+      }
+    }
+
     AsyncFunction("computePerceptualHash") { uriString: String ->
       computeHash(uriString)
     }
