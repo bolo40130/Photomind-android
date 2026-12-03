@@ -6,18 +6,19 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import {
-  Images, Copy, Sparkles, Layers3, ScanSearch, Settings2, ChevronRight,
+  Images, Copy, Sparkles, Layers3, ScanSearch, Settings2, ChevronRight, Film,
   HardDrive, ShieldCheck, Clock3, CircleHelp, SlidersHorizontal, ImagePlus,
   ArrowUpRight, CheckCircle2, ScanLine
 } from "lucide-react-native";
 import { colors as c } from "./src/theme";
 import { usePhotoLibrary } from "./src/usePhotoLibrary";
-import { isSystemTrashAvailable, moveAssetsToTrash } from "./modules/photo-features/src";
-import { removePhotosFromIndex } from "./src/photoDatabase";
+import { useVideoLibrary } from "./src/useVideoLibrary";
+import { isSystemTrashAvailable, moveAssetsToTrash, moveVideoAssetsToTrash } from "./modules/photo-features/src";
+import { removePhotosFromIndex, removeVideosFromIndex, type VideoDuplicateGroup } from "./src/photoDatabase";
 import type { BurstCandidateGroup, MetadataCandidateGroup, MetadataCandidatePhoto } from "./src/photoDatabase";
 import type { PerceptualCandidateGroup } from "./src/perceptualGroups";
 
-type Tab = "首页" | "重复照片" | "相似照片" | "设置";
+type Tab = "首页" | "重复照片" | "相似照片" | "重复视频" | "设置";
 
 function Header({title, subtitle}: {title:string; subtitle:string}) {
   return <View style={styles.header}>
@@ -59,7 +60,7 @@ function ActionCard({icon,title,desc,count,color,onPress}: {icon:React.ReactNode
   </Pressable>;
 }
 
-function Home({navigate, photoCount, photos, scanning, scannedCount, candidateGroupCount, exactDuplicateGroupCount, burstGroupCount, similarityGroupCount, hashing, hashingCount, error, permission, onScan, onCancel}:{navigate:(tab:Tab)=>void;photoCount:number|null;photos:{id:string;uri:string;filename:string}[];scanning:boolean;scannedCount:number;candidateGroupCount:number;exactDuplicateGroupCount:number;burstGroupCount:number;similarityGroupCount:number;hashing:boolean;hashingCount:number;error:string|null;permission:string;onScan:()=>void;onCancel:()=>void}) {
+function Home({navigate, photoCount, videoCount, videoDuplicateGroupCount, photos, scanning, scannedCount, candidateGroupCount, exactDuplicateGroupCount, burstGroupCount, similarityGroupCount, hashing, hashingCount, error, permission, onScan, onCancel}:{navigate:(tab:Tab)=>void;photoCount:number|null;videoCount:number|null;videoDuplicateGroupCount:number;photos:{id:string;uri:string;filename:string}[];scanning:boolean;scannedCount:number;candidateGroupCount:number;exactDuplicateGroupCount:number;burstGroupCount:number;similarityGroupCount:number;hashing:boolean;hashingCount:number;error:string|null;permission:string;onScan:()=>void;onCancel:()=>void}) {
   return <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
     <Header title="整理你的相册" subtitle="让珍贵回忆更清晰、更有序"/>
     <LinearGradient colors={["#5369E8","#7586F3","#9AA6FA"]} style={styles.hero}>
@@ -92,6 +93,7 @@ function Home({navigate, photoCount, photos, scanning, scannedCount, candidateGr
     <View style={styles.sectionHeading}><Text style={styles.sectionTitle}>智能整理</Text><Text style={styles.sectionHint}>安全 · 手动确认</Text></View>
     <ActionCard icon={<Copy size={21} color={c.brand}/>} title="重复照片" desc="通过 SHA-256 找出内容完全相同的照片" count={exactDuplicateGroupCount>0?`${exactDuplicateGroupCount}组已确认`:candidateGroupCount>0?`${candidateGroupCount}组待校验`:"待扫描"} color={c.brandSoft} onPress={()=>{navigate("重复照片");if(photoCount===null)onScan();}}/>
     <ActionCard icon={<Sparkles size={21} color={c.brand}/>} title="相似照片" desc="手动寻找画面接近、细节略有差异的图片" count={similarityGroupCount>0?`${similarityGroupCount}组建议`:"手动分析"} color={c.brandSoft} onPress={()=>navigate("相似照片")}/>
+    <ActionCard icon={<Film size={21} color={c.brand}/>} title="重复视频" desc="找出内容完全相同的视频文件" count={videoDuplicateGroupCount>0?`${videoDuplicateGroupCount}组已确认`:videoCount===null?"待扫描":`${videoCount} 个视频`} color={c.brandSoft} onPress={()=>navigate("重复视频")}/>
     <View style={styles.privacyNote}><ShieldCheck size={17} color={c.mintInk}/><Text style={styles.privacyText}>照片分析在设备本地进行。PhotoMind 不会自动删除任何照片。</Text></View>
     {permission==="limited"?<Text style={styles.permissionNote}>当前为部分照片访问权限，扫描结果仅包含你授权的照片。可在系统设置中扩大访问范围。</Text>:null}
     {error?<Text style={styles.errorNote}>{error}</Text>:null}
@@ -386,6 +388,97 @@ function CategoryPage({similar, candidateGroups, exactDuplicateGroups, burstGrou
   </ScrollView>;
 }
 
+
+function formatDuration(seconds:number) {
+  const total = Math.max(0, Math.floor(seconds));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const remainder = total % 60;
+  return hours > 0
+    ? `${hours}:${String(minutes).padStart(2,"0")}:${String(remainder).padStart(2,"0")}`
+    : `${minutes}:${String(remainder).padStart(2,"0")}`;
+}
+
+function VideoDuplicatePage({videoCount, groups, scanning, hashing, scannedCount, hashingCount, error, permission, onScan, onCancel}:{videoCount:number|null;groups:VideoDuplicateGroup[];scanning:boolean;hashing:boolean;scannedCount:number;hashingCount:number;error:string|null;permission:string;onScan:()=>void;onCancel:()=>void}) {
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const toggle = (id:string) => setSelectedIds((current)=>current.includes(id)?current.filter((item)=>item!==id):current.concat(id));
+  const confirmTrash = () => {
+    if (selectedIds.length === 0) return;
+    if (!isSystemTrashAvailable()) {
+      Alert.alert("当前系统暂不支持","安全移入系统回收站需要 Android 11 或更高版本。本应用不会改用永久删除。");
+      return;
+    }
+    Alert.alert("移入系统回收站",`确定将选中的 ${selectedIds.length} 个视频移入系统回收站？Android 系统还会显示一次确认窗口。`,[
+      {text:"再检查一下",style:"cancel"},
+      {text:"继续",style:"destructive",onPress:async()=>{
+        try {
+          const result = await moveVideoAssetsToTrash(selectedIds);
+          if (result.status === "trashed") {
+            try {
+              await removeVideosFromIndex(selectedIds);
+            } catch {
+              Alert.alert("视频已移入回收站",`系统已确认处理 ${result.count} 个视频，但本地索引暂时未能清理。重新扫描后应用会同步。`);
+              setSelectedIds([]);
+              onScan();
+              return;
+            }
+            setSelectedIds([]);
+            Alert.alert("已移入系统回收站",`系统已确认处理 ${result.count} 个视频。`);
+            onScan();
+          } else {
+            Alert.alert("操作已取消","系统没有移动任何视频。");
+          }
+        } catch (e) {
+          Alert.alert("无法移入回收站",e instanceof Error?e.message:"请重新扫描视频后再试。");
+        }
+      }}
+    ]);
+  };
+  return <ScrollView contentContainerStyle={styles.content}>
+    <Header title="重复视频" subtitle="仅确认内容完全相同的视频 · 手动选择与系统二次确认"/>
+    <View style={styles.visualAnalysisCard}>
+      <View style={styles.visualAnalysisCopy}>
+        <View style={styles.candidateIntroIcon}><Film size={20} color={c.brand}/></View>
+        <View style={{flex:1}}>
+          <Text style={styles.candidateIntroTitle}>本地视频扫描</Text>
+          <Text style={styles.candidateIntroDesc}>{hashing?`正在校验同大小视频 · 已处理 ${hashingCount} 个`:scanning?`正在读取 ${scannedCount} / ${videoCount ?? "…"} 个视频`:videoCount===null?"扫描本机可访问的视频文件":`已读取 ${videoCount} 个视频`}</Text>
+        </View>
+      </View>
+      <Pressable onPress={scanning||hashing?onCancel:onScan} style={styles.visualActionButton}>
+        <Text style={styles.visualActionText}>{scanning||hashing?"停止扫描":"扫描视频"}</Text>
+      </Pressable>
+      {permission==="limited"?<Text style={styles.candidateFoot}>当前为部分视频访问权限，结果仅包含你授权的视频。</Text>:null}
+      {error?<Text style={styles.errorNote}>{error}</Text>:null}
+    </View>
+    {selectedIds.length>0?<View style={styles.selectionBar}>
+      <View style={{flex:1}}><Text style={styles.selectionTitle}>已选择 {selectedIds.length} 个视频</Text><Text style={styles.selectionHint}>Android 系统还会再次确认</Text></View>
+      <Pressable onPress={confirmTrash} style={styles.trashSelectionButton}><Text style={styles.trashSelectionText}>移入回收站</Text></Pressable>
+      <Pressable onPress={()=>setSelectedIds([])} style={styles.clearSelection}><Text style={styles.clearSelectionText}>清空</Text></Pressable>
+    </View>:null}
+    {groups.length>0?groups.map((group)=><View key={group.key} style={styles.candidateCard}>
+      <View style={styles.candidateHeader}>
+        <View style={{flex:1}}><Text style={styles.candidateTitle}>{group.totalCount} 个完全重复视频</Text><Text style={styles.candidateMeta}>{formatBytes(group.fileSize)} / 个 · SHA-256 内容一致</Text></View>
+        <View style={styles.confirmedPill}><Text style={styles.confirmedPillText}>内容已确认</Text></View>
+      </View>
+      {group.videos.map((video)=><Pressable key={video.id} onPress={()=>toggle(video.id)} style={styles.videoRow}>
+        <View style={styles.videoIcon}><Film size={23} color={c.brand}/></View>
+        <View style={{flex:1,minWidth:0}}>
+          <Text style={styles.videoName} numberOfLines={1}>{video.filename}</Text>
+          <Text style={styles.videoMeta}>{formatDuration(video.duration)} · {video.width} × {video.height}</Text>
+          <Text style={styles.videoMeta}>{formatBytes(video.fileSize)}</Text>
+        </View>
+        <View style={[styles.videoSelect,selectedIds.includes(video.id)&&styles.videoSelectActive]}>{selectedIds.includes(video.id)?<CheckCircle2 size={18} color="#FFFFFF"/>:null}</View>
+      </Pressable>)}
+      <Text style={styles.candidateFoot}>点击选择需要移入回收站的视频；不会自动保留或删除某一份。</Text>
+    </View>):<View style={styles.emptyPanel}>
+      <View style={styles.emptyArt}><Film size={42} color={c.brand}/></View>
+      <Text style={styles.emptyTitle}>{videoCount===null?"尚未扫描视频":"没有发现已确认的完全重复视频"}</Text>
+      <Text style={styles.emptyDesc}>只有文件大小相同的视频才会进入 SHA-256 校验；只有内容哈希完全一致才会显示在这里。</Text>
+    </View>}
+    <View style={styles.infoCard}><ShieldCheck size={18} color={c.mintInk}/><Text style={styles.infoText}>视频扫描、索引和哈希校验均在本机进行。视频使用独立索引，不会混入照片扫描。仅在你选择并确认后，才会请求 Android 系统回收站。</Text></View>
+  </ScrollView>;
+}
+
 function SettingsPage() {
   const rows=[
     ["扫描范围","仅扫描照片，不扫描视频"],
@@ -406,16 +499,18 @@ function SettingsPage() {
 export default function App() {
   const [tab,setTab]=useState<Tab>("首页");
   const library = usePhotoLibrary();
+  const videoLibrary = useVideoLibrary();
   const tabs: {name:Tab;icon:React.ReactNode}[]=[
     {name:"首页",icon:<Images size={20}/>},
     {name:"重复照片",icon:<Copy size={20}/>},
     {name:"相似照片",icon:<Sparkles size={20}/>},
+    {name:"重复视频",icon:<Film size={20}/>},
     {name:"设置",icon:<Settings2 size={20}/>}
   ];
   return <SafeAreaView style={styles.safe} edges={["top","left","right"]}>
     <StatusBar barStyle="dark-content" backgroundColor={c.background}/>
     <View style={{flex:1}}>
-      {tab==="首页"?<Home navigate={setTab} photoCount={library.totalCount} candidateGroupCount={library.candidateGroups.length} exactDuplicateGroupCount={library.exactDuplicateGroups.length} burstGroupCount={0} similarityGroupCount={library.similarityGroups.length} hashing={library.hashing} hashingCount={library.hashingCount} photos={library.photos} scanning={library.scanning} scannedCount={library.scannedCount} error={library.error} permission={library.permission} onScan={library.scan} onCancel={library.cancelScan}/>:tab==="重复照片"?<CategoryPage similar={false} candidateGroups={library.candidateGroups} exactDuplicateGroups={library.exactDuplicateGroups} burstGroups={[]} similarityGroups={[]} visualAnalyzing={false} visualProgress={0} visualError={null} onLoadMore={library.loadMoreSimilarityPhotos} onLoadMoreDuplicate={library.loadMoreDuplicatePhotos} onAnalyze={()=>{}} onCancelAnalyze={()=>{}} onScan={library.scan}/>:tab==="相似照片"?<CategoryPage similar={true} candidateGroups={[]} exactDuplicateGroups={[]} burstGroups={[]} similarityGroups={library.similarityGroups} visualAnalyzing={library.visualAnalyzing} visualProgress={library.visualProgress} visualError={library.visualError} onLoadMore={library.loadMoreSimilarityPhotos} onLoadMoreDuplicate={library.loadMoreDuplicatePhotos} onAnalyze={library.analyzeVisualSimilarity} onCancelAnalyze={library.cancelVisualAnalysis} onScan={library.scan}/>:<SettingsPage/>}
+      {tab==="首页"?<Home navigate={setTab} photoCount={library.totalCount} videoCount={videoLibrary.totalCount} videoDuplicateGroupCount={videoLibrary.duplicateGroups.length} candidateGroupCount={library.candidateGroups.length} exactDuplicateGroupCount={library.exactDuplicateGroups.length} burstGroupCount={0} similarityGroupCount={library.similarityGroups.length} hashing={library.hashing} hashingCount={library.hashingCount} photos={library.photos} scanning={library.scanning} scannedCount={library.scannedCount} error={library.error} permission={library.permission} onScan={library.scan} onCancel={library.cancelScan}/>:tab==="重复照片"?<CategoryPage similar={false} candidateGroups={library.candidateGroups} exactDuplicateGroups={library.exactDuplicateGroups} burstGroups={[]} similarityGroups={[]} visualAnalyzing={false} visualProgress={0} visualError={null} onLoadMore={library.loadMoreSimilarityPhotos} onLoadMoreDuplicate={library.loadMoreDuplicatePhotos} onAnalyze={()=>{}} onCancelAnalyze={()=>{}} onScan={library.scan}/>:tab==="相似照片"?<CategoryPage similar={true} candidateGroups={[]} exactDuplicateGroups={[]} burstGroups={[]} similarityGroups={library.similarityGroups} visualAnalyzing={library.visualAnalyzing} visualProgress={library.visualProgress} visualError={library.visualError} onLoadMore={library.loadMoreSimilarityPhotos} onLoadMoreDuplicate={library.loadMoreDuplicatePhotos} onAnalyze={library.analyzeVisualSimilarity} onCancelAnalyze={library.cancelVisualAnalysis} onScan={library.scan}/>:tab==="重复视频"?<VideoDuplicatePage videoCount={videoLibrary.totalCount} groups={videoLibrary.duplicateGroups} scanning={videoLibrary.scanning} hashing={videoLibrary.hashing} scannedCount={videoLibrary.scannedCount} hashingCount={videoLibrary.hashingCount} error={videoLibrary.error} permission={videoLibrary.permission} onScan={videoLibrary.scan} onCancel={videoLibrary.cancelScan}/>:<SettingsPage/>}
     </View>
     <View style={styles.tabBar}>{tabs.map(t=><Pressable key={t.name} onPress={()=>setTab(t.name)} style={styles.tabItem}>
       <View style={[styles.tabIcon,tab===t.name&&styles.tabIconActive]}>{React.cloneElement(t.icon as React.ReactElement,{color:tab===t.name?c.brand:c.muted})}</View>
@@ -478,6 +573,12 @@ const styles=StyleSheet.create({
   candidateIntroTitle:{fontSize:14,fontWeight:"800",color:c.ink},
   candidateIntroDesc:{fontSize:11,color:c.secondary,lineHeight:17,marginTop:4},
   candidateCard:{backgroundColor:c.surface,borderRadius:19,padding:14,marginBottom:12,borderWidth:1,borderColor:"#EEF0F4"},
+  videoRow:{flexDirection:"row",alignItems:"center",gap:11,paddingVertical:11,borderTopWidth:1,borderTopColor:c.line},
+  videoIcon:{width:54,height:54,borderRadius:14,backgroundColor:c.brandSoft,alignItems:"center",justifyContent:"center"},
+  videoName:{fontSize:12,fontWeight:"800",color:c.ink},
+  videoMeta:{fontSize:10,color:c.secondary,marginTop:4},
+  videoSelect:{width:25,height:25,borderRadius:13,borderWidth:1.5,borderColor:c.muted,alignItems:"center",justifyContent:"center"},
+  videoSelectActive:{backgroundColor:c.brand,borderColor:c.brand},
   candidateHeader:{flexDirection:"row",alignItems:"center",marginBottom:12},
   candidateTitle:{fontSize:14,fontWeight:"800",color:c.ink},
   candidateMeta:{fontSize:11,color:c.secondary,marginTop:4},
