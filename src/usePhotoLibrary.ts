@@ -107,6 +107,9 @@ export function usePhotoLibrary() {
 
       if (pendingScanId) {
         setActiveScanId(pendingScanId);
+        // The pending marker is written only after full media enumeration and stale-row cleanup.
+        // Promote it to the completed generation even if the process died before that final write.
+        await setLastCompletedScanId(pendingScanId);
         if (!isSha256Available()) {
           setError("检测到未完成的照片哈希任务，但当前安装包未包含 SHA-256 原生模块。任务已保留，安装完整版本后可继续。");
         } else {
@@ -117,16 +120,19 @@ export function usePhotoLibrary() {
             if (!active || pending.length === 0) break;
             for (const photo of pending) {
               if (!active) break;
+              let digest: string;
               try {
-                const digest = await computeSha256(photo.uri);
-                if (!active) break;
-                await saveContentHash(photo.id, digest, pendingScanId);
-                processed += 1;
-                setHashingCount(processed);
+                digest = await computeSha256(photo.uri);
               } catch (hashError) {
                 if (!active) break;
                 await savePhotoHashFailure(photo, pendingScanId, hashError);
+                continue;
               }
+              if (!active) break;
+              // A database write failure must abort recovery, not masquerade as an unreadable file.
+              await saveContentHash(photo.id, digest, pendingScanId);
+              processed += 1;
+              setHashingCount(processed);
             }
           }
           if (active) {
