@@ -10,6 +10,9 @@ import {
   getPendingVideoHashScanId,
   setPendingVideoHashScanId,
   clearPendingVideoHashScanId,
+  beginVideoScanBackup,
+  recoverVideoScanBackup,
+  discardVideoScanBackup,
   getUnhashedVideoCandidates,
   removeStaleIndexedVideos,
   saveVideoBatch,
@@ -76,8 +79,11 @@ export function useVideoLibrary() {
     const isCurrent = () => active && scanRun.current === runId;
 
     const restoreIndex = async () => {
+      await recoverVideoScanBackup();
+      if (!isCurrent()) return;
       const pendingScanId = await getPendingVideoHashScanId();
       if (pendingScanId && isCurrent()) {
+        await discardVideoScanBackup();
         const count = await getIndexedVideoCount(pendingScanId);
         if (!isCurrent()) return;
         setActiveScanId(pendingScanId);
@@ -161,6 +167,8 @@ export function useVideoLibrary() {
     try {
       // A deliberately started fresh scan supersedes any older interrupted hash
       // generation; otherwise its ID could point at a partially overwritten index.
+      await beginVideoScanBackup();
+      if (scanRun.current !== runId) return;
       const previousPendingScanId = await getPendingVideoHashScanId();
       if (previousPendingScanId) {
         await clearPendingVideoHashScanId(previousPendingScanId);
@@ -262,6 +270,7 @@ export function useVideoLibrary() {
         // Persist the fully indexed generation before hashing so a process death
         // can resume the remaining candidates without re-enumerating the library.
         await setPendingVideoHashScanId(scanId);
+        await discardVideoScanBackup();
         setHashing(true);
         const hashResult = await hashPendingVideos(
           scanId,
@@ -290,6 +299,14 @@ export function useVideoLibrary() {
       if (scanRun.current === runId) {
         setScanning(false);
         setHashing(false);
+      } else {
+        // Cancellation may arrive while a page write is still in flight. Roll
+        // back only after that awaited work has settled to avoid a write-after-restore race.
+        try {
+          await recoverVideoScanBackup();
+        } catch {
+          setError("扫描已停止，但恢复上一份视频索引失败。重新打开应用后会再次尝试恢复。");
+        }
       }
     }
   }, [refreshGroups]);
