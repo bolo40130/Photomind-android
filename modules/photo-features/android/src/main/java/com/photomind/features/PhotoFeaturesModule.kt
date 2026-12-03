@@ -26,7 +26,7 @@ private const val TRASH_REQUEST_LIMIT = 500
 
 class PhotoFeaturesModule : Module() {
   private val trashRequestLock = Any()
-  private var nextTrashRequestCode = (System.nanoTime() % 50000L).toInt() + 10000
+  private var nextTrashRequestCode = Math.floorMod(System.nanoTime(), 50000L).toInt() + 10000
   private var pendingTrashRequestCode: Int? = null
   private var pendingTrashPromise: Promise? = null
   private var pendingTrashAssetIds: List<String> = emptyList()
