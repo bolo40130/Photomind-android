@@ -27,9 +27,15 @@ Use the scoped-storage recoverable permission flow where applicable (including `
 - Do not call the operation automatically after scanning or selecting.
 - Do not clear selection or remove index entries before the OS confirms the operation.
 
+## Current native integration
+
+The `PhotoFeatures` Expo Module now includes `moveAssetsToTrash(assetIds)`. It validates numeric legacy MediaStore asset IDs, resolves them against the external image collection, rejects missing/stale selections, caps a single request at 500 images, and launches `MediaStore.createTrashRequest()` through Expo's `RegisterActivityContracts` / `StartIntentSenderForResult` contract. The JS review UI first asks for confirmation, then waits for the native result. Only `RESULT_OK` is treated as success; cancellation leaves the current selection unchanged. On success, the selection is cleared and the photo library is rescanned. Android versions below API 30 and builds without the native module do not offer the operation.
+
+This implementation has not been built or exercised on a device yet. In particular, MediaStore volume/ID mapping and OEM-specific system prompts remain final-acceptance items.
+
 ## Native integration approach
 
-Use a local Expo Module with Kotlin through the Expo Modules API. Keep MediaStore request creation, Activity-result handling, and API-level branching inside the native module. Expose a narrow TypeScript API that accepts selected asset identifiers/URIs and resolves to an explicit result such as `trashed`, `cancelled`, or `unsupported`. Validate that each URI belongs to an accessible image in the app's selected set before creating the request.
+Use a local Expo Module with Kotlin through the Expo Modules API. Keep MediaStore request creation, Activity-result handling, and API-level branching inside the native module. Expose a narrow TypeScript API that accepts selected asset identifiers/URIs and resolves to an explicit result such as `trashed`, `cancelled`, or `unsupported`. Resolve each selected asset ID against the accessible MediaStore image collection before creating the request; reject missing or stale IDs.
 
 The native module requires a native development/build artifact; JavaScript-only preview environments cannot exercise this operation. Build and device validation remain deferred until the final integration stage, per project instructions.
 
