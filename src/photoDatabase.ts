@@ -396,8 +396,8 @@ export type MetadataCandidateGroup = {
 
 export async function getMetadataDuplicateCandidates(scanId: string): Promise<MetadataCandidateGroup[]> {
   const db = await getDatabase();
-  // Rank all eligible buckets in one SQLite pass instead of issuing one
-  // additional query per bucket. Keep the existing UI bounds.
+  // Keep this compatible with older Android SQLite builds: correlated indexed
+  // rank checks avoid requiring SQLite window-function support.
   const rows = await db.getAllAsync<{
     file_size: number; width: number; height: number; asset_id: string;
     uri: string; filename: string; creation_time: number;
@@ -412,23 +412,26 @@ export async function getMetadataDuplicateCandidates(scanId: string): Promise<Me
         AND SUM(CASE WHEN content_hash IS NULL THEN 1 ELSE 0 END) > 0
       ORDER BY bucket_count DESC, file_size DESC, width DESC, height DESC
       LIMIT 80
-    ),
-    ranked_photos AS (
-      SELECT p.file_size, p.width, p.height, p.asset_id, p.uri, p.filename,
-        p.creation_time,
-        ROW_NUMBER() OVER (
-          PARTITION BY p.file_size, p.width, p.height
-          ORDER BY p.creation_time DESC, p.asset_id ASC
-        ) AS photo_rank
-      FROM photos p
-      INNER JOIN eligible_buckets b
-        ON b.file_size = p.file_size AND b.width = p.width AND b.height = p.height
-      WHERE p.last_seen_scan_id = ?
     )
-    SELECT file_size, width, height, asset_id, uri, filename, creation_time
-    FROM ranked_photos
-    WHERE photo_rank <= 40
-    ORDER BY file_size DESC, width DESC, height DESC, creation_time DESC, asset_id ASC
+    SELECT p.file_size, p.width, p.height, p.asset_id, p.uri, p.filename, p.creation_time
+    FROM photos p
+    INNER JOIN eligible_buckets b
+      ON b.file_size = p.file_size AND b.width = p.width AND b.height = p.height
+    WHERE p.last_seen_scan_id = ?
+      AND (
+        SELECT COUNT(*)
+        FROM photos ranked
+        WHERE ranked.last_seen_scan_id = p.last_seen_scan_id
+          AND ranked.file_size = p.file_size
+          AND ranked.width = p.width
+          AND ranked.height = p.height
+          AND (
+            ranked.creation_time > p.creation_time
+            OR (ranked.creation_time = p.creation_time AND ranked.asset_id < p.asset_id)
+          )
+      ) < 40
+    ORDER BY p.file_size DESC, p.width DESC, p.height DESC,
+      p.creation_time DESC, p.asset_id ASC
   `, scanId, scanId);
 
   const groups = new Map<string, MetadataCandidateGroup>();
@@ -450,8 +453,7 @@ export async function getMetadataDuplicateCandidates(scanId: string): Promise<Me
 
 export async function getExactDuplicateGroups(scanId: string): Promise<MetadataCandidateGroup[]> {
   const db = await getDatabase();
-  // Fetch the top 100 confirmed hash groups in one windowed query, avoiding
-  // the previous N+1 pattern of one query per duplicate group.
+  // One bounded query replaces the previous per-hash N+1 query loop.
   const rows = await db.getAllAsync<{
     content_hash: string; asset_id: string; uri: string; filename: string;
     width: number; height: number; creation_time: number; file_size: number;
@@ -464,22 +466,23 @@ export async function getExactDuplicateGroups(scanId: string): Promise<MetadataC
       HAVING COUNT(*) > 1
       ORDER BY hash_count DESC, content_hash ASC
       LIMIT 100
-    ),
-    ranked_photos AS (
-      SELECT p.content_hash, p.asset_id, p.uri, p.filename, p.width, p.height,
-        p.creation_time, p.file_size,
-        ROW_NUMBER() OVER (
-          PARTITION BY p.content_hash
-          ORDER BY p.creation_time DESC, p.asset_id ASC
-        ) AS photo_rank
-      FROM photos p
-      INNER JOIN eligible_hashes h ON h.content_hash = p.content_hash
-      WHERE p.last_seen_scan_id = ?
     )
-    SELECT content_hash, asset_id, uri, filename, width, height, creation_time, file_size
-    FROM ranked_photos
-    WHERE photo_rank <= 40
-    ORDER BY content_hash ASC, creation_time DESC, asset_id ASC
+    SELECT p.content_hash, p.asset_id, p.uri, p.filename, p.width, p.height,
+      p.creation_time, p.file_size
+    FROM photos p
+    INNER JOIN eligible_hashes h ON h.content_hash = p.content_hash
+    WHERE p.last_seen_scan_id = ?
+      AND (
+        SELECT COUNT(*)
+        FROM photos ranked
+        WHERE ranked.last_seen_scan_id = p.last_seen_scan_id
+          AND ranked.content_hash = p.content_hash
+          AND (
+            ranked.creation_time > p.creation_time
+            OR (ranked.creation_time = p.creation_time AND ranked.asset_id < p.asset_id)
+          )
+      ) < 40
+    ORDER BY p.content_hash ASC, p.creation_time DESC, p.asset_id ASC
   `, scanId, scanId);
 
   const groups = new Map<string, MetadataCandidateGroup>();
