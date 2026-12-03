@@ -15,3 +15,7 @@ This restart-from-beginning strategy is idempotent:
 The stored page count is diagnostic progress only. It is reset to zero when a resumed scan restarts at the first page; it is not used to skip pages.
 
 No build, test, workflow, or APK validation is performed during intermediate development.
+
+## Incremental metadata I/O
+
+For each MediaLibrary page, the scanner fetches compact indexed metadata for the page's asset IDs. When modification timestamp and dimensions match, it reuses the stored file size instead of opening a File handle for another metadata stat. New/changed assets and assets with an unknown stored size are checked locally. The MediaLibrary modification timestamp is stored consistently as the change-detection key. This avoids redundant file-stat operations but intentionally does not skip full enumeration: a complete scan still needs to see every accessible asset before stale rows can safely be reconciled.
