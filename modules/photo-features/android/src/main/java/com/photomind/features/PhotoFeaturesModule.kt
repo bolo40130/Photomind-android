@@ -28,8 +28,10 @@ private const val VIDEO_TRASH_REQUEST_CODE = 7342
 class PhotoFeaturesModule : Module() {
   private var pendingTrashPromise: Promise? = null
   private var pendingTrashCount = 0
+  private var pendingTrashAssetIds: List<String> = emptyList()
   private var pendingVideoTrashPromise: Promise? = null
   private var pendingVideoTrashCount = 0
+  private var pendingVideoTrashAssetIds: List<String> = emptyList()
 
   override fun definition() = ModuleDefinition {
     Name("PhotoFeatures")
@@ -139,6 +141,7 @@ class PhotoFeaturesModule : Module() {
       val uris = foundIds.map { ContentUris.withAppendedId(collection, it) }
       val request = MediaStore.createTrashRequest(context.contentResolver, uris, true)
       pendingTrashCount = uris.size
+      pendingTrashAssetIds = assetIds.distinct()
       pendingTrashPromise = promise
       try {
         appContext.throwingActivity.startIntentSenderForResult(
@@ -152,6 +155,7 @@ class PhotoFeaturesModule : Module() {
       } catch (error: Throwable) {
         pendingTrashPromise = null
         pendingTrashCount = 0
+        pendingTrashAssetIds = emptyList()
         throw error
       }
     }
@@ -199,6 +203,7 @@ class PhotoFeaturesModule : Module() {
       val uris = foundIds.map { ContentUris.withAppendedId(collection, it) }
       val request = MediaStore.createTrashRequest(context.contentResolver, uris, true)
       pendingVideoTrashCount = uris.size
+      pendingVideoTrashAssetIds = assetIds.distinct()
       pendingVideoTrashPromise = promise
       try {
         appContext.throwingActivity.startIntentSenderForResult(
@@ -212,6 +217,7 @@ class PhotoFeaturesModule : Module() {
       } catch (error: Throwable) {
         pendingVideoTrashPromise = null
         pendingVideoTrashCount = 0
+        pendingVideoTrashAssetIds = emptyList()
         throw error
       }
     }
@@ -219,27 +225,82 @@ class PhotoFeaturesModule : Module() {
     OnActivityResult { _, payload ->
       if (payload.requestCode == TRASH_REQUEST_CODE) {
         val promise = pendingTrashPromise
+        val expectedIds = pendingTrashAssetIds
+        pendingTrashPromise = null
+        pendingTrashCount = 0
+        pendingTrashAssetIds = emptyList()
         if (promise != null) {
-          pendingTrashPromise = null
-          if (payload.resultCode == Activity.RESULT_OK) {
-            promise.resolve(mapOf("status" to "trashed", "count" to pendingTrashCount))
+          if (payload.resultCode != Activity.RESULT_OK) {
+            promise.resolve(mapOf("status" to "cancelled", "count" to 0, "assetIds" to emptyList<String>()))
           } else {
-            promise.resolve(mapOf("status" to "cancelled", "count" to 0))
+            val result = resolveConfirmedTrashIds(
+              MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+              expectedIds
+            )
+            promise.resolve(result)
           }
-          pendingTrashCount = 0
         }
       } else if (payload.requestCode == VIDEO_TRASH_REQUEST_CODE) {
         val promise = pendingVideoTrashPromise
+        val expectedIds = pendingVideoTrashAssetIds
+        pendingVideoTrashPromise = null
+        pendingVideoTrashCount = 0
+        pendingVideoTrashAssetIds = emptyList()
         if (promise != null) {
-          pendingVideoTrashPromise = null
-          if (payload.resultCode == Activity.RESULT_OK) {
-            promise.resolve(mapOf("status" to "trashed", "count" to pendingVideoTrashCount))
+          if (payload.resultCode != Activity.RESULT_OK) {
+            promise.resolve(mapOf("status" to "cancelled", "count" to 0, "assetIds" to emptyList<String>()))
           } else {
-            promise.resolve(mapOf("status" to "cancelled", "count" to 0))
+            val result = resolveConfirmedTrashIds(
+              MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+              expectedIds
+            )
+            promise.resolve(result)
           }
-          pendingVideoTrashCount = 0
         }
       }
+    }
+  }
+
+  private fun resolveConfirmedTrashIds(collection: Uri, expectedAssetIds: List<String>): Map<String, Any> {
+    return try {
+      val context = appContext.reactContext
+        ?: throw IllegalStateException("PhotoMind Android context is unavailable.")
+      val numericIds = expectedAssetIds.mapNotNull { raw ->
+        raw.substringAfterLast('/').substringAfterLast(':').toLongOrNull()
+      }.distinct()
+      if (numericIds.isEmpty()) {
+        return mapOf("status" to "unverified", "count" to 0, "assetIds" to emptyList<String>())
+      }
+      val placeholders = numericIds.joinToString(",") { "?" }
+      val selection = "${MediaStore.MediaColumns._ID} IN ($placeholders)"
+      val confirmed = mutableSetOf<Long>()
+      val cursor = context.contentResolver.query(
+        collection,
+        arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.IS_TRASHED),
+        selection,
+        numericIds.map { it.toString() }.toTypedArray(),
+        null
+      ) ?: throw IllegalStateException("Unable to verify Android trash state.")
+      cursor.use {
+        val idColumn = it.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
+        val trashedColumn = it.getColumnIndexOrThrow(MediaStore.MediaColumns.IS_TRASHED)
+        while (it.moveToNext()) {
+          if (it.getInt(trashedColumn) == 1) confirmed.add(it.getLong(idColumn))
+        }
+      }
+      val confirmedAssetIds = expectedAssetIds.distinct().filter { raw ->
+        raw.substringAfterLast('/').substringAfterLast(':').toLongOrNull() in confirmed
+      }
+      val status = when {
+        confirmedAssetIds.isEmpty() -> "unverified"
+        confirmedAssetIds.size == expectedAssetIds.distinct().size -> "trashed"
+        else -> "partial"
+      }
+      mapOf("status" to status, "count" to confirmedAssetIds.size, "assetIds" to confirmedAssetIds)
+    } catch (_: Throwable) {
+      // The OS may have accepted the request, but without a confirmed IS_TRASHED
+      // state the JS layer must keep every index row and reconcile on a later scan.
+      mapOf("status" to "unverified", "count" to 0, "assetIds" to emptyList<String>())
     }
   }
 
