@@ -984,10 +984,14 @@ export async function setLastCompletedVideoScanId(scanId:string) {
 
 export async function setPendingVideoHashScanId(scanId: string) {
   const db = await getDatabase();
-  await db.runAsync(
-    "INSERT INTO scan_state(state_key,state_value) VALUES('pending_video_hash_scan_id',?) ON CONFLICT(state_key) DO UPDATE SET state_value=excluded.state_value",
-    scanId
-  );
+  await db.withTransactionAsync(async () => {
+    await db.runAsync(
+      "INSERT INTO scan_state(state_key,state_value) VALUES('pending_video_hash_scan_id',?) ON CONFLICT(state_key) DO UPDATE SET state_value=excluded.state_value",
+      scanId
+    );
+    // A new fully enumerated generation supersedes retry records from older scans.
+    await db.runAsync("DELETE FROM video_hash_failures WHERE scan_id != ?", scanId);
+  });
 }
 
 export async function getPendingVideoHashScanId(): Promise<string | null> {
