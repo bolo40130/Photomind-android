@@ -755,13 +755,18 @@ export async function getExactDuplicateVideoGroups(scanId: string): Promise<Vide
       WHERE last_seen_scan_id=? AND content_hash IS NOT NULL
       GROUP BY content_hash HAVING COUNT(*)>1
       ORDER BY n DESC,content_hash ASC LIMIT 100
+    ), ranked AS (
+      SELECT v.content_hash,v.asset_id,v.uri,v.filename,v.width,v.height,v.creation_time,
+        v.modification_time,v.duration,v.file_size,
+        COUNT(*) OVER (PARTITION BY v.content_hash) AS total_count,
+        ROW_NUMBER() OVER (PARTITION BY v.content_hash ORDER BY v.creation_time DESC,v.asset_id ASC) AS row_number
+      FROM videos v INNER JOIN eligible e ON e.content_hash=v.content_hash
+      WHERE v.last_seen_scan_id=?
     )
-    SELECT v.content_hash,v.asset_id,v.uri,v.filename,v.width,v.height,v.creation_time,
-      v.modification_time,v.duration,v.file_size,
-      (SELECT COUNT(*) FROM videos x WHERE x.last_seen_scan_id=v.last_seen_scan_id AND x.content_hash=v.content_hash) AS total_count
-    FROM videos v INNER JOIN eligible e ON e.content_hash=v.content_hash
-    WHERE v.last_seen_scan_id=?
-    ORDER BY v.content_hash,v.creation_time DESC,v.asset_id ASC`,
+    SELECT content_hash,asset_id,uri,filename,width,height,creation_time,modification_time,
+      duration,file_size,total_count
+    FROM ranked WHERE row_number<=24
+    ORDER BY content_hash,row_number`,
     scanId,scanId
   );
   const groups=new Map<string,VideoDuplicateGroup>();
@@ -772,6 +777,23 @@ export async function getExactDuplicateVideoGroups(scanId: string): Promise<Vide
       creationTime:row.creation_time,modificationTime:row.modification_time,duration:row.duration,fileSize:row.file_size});
   }
   return Array.from(groups.values());
+}
+
+export async function getMoreDuplicateVideoItems(scanId: string, contentHash: string, offset: number, limit = 24): Promise<VideoDuplicateItem[]> {
+  const db = await getDatabase();
+  const rows = await db.getAllAsync<{
+    asset_id:string; uri:string; filename:string; width:number; height:number;
+    creation_time:number; modification_time:number; duration:number; file_size:number;
+  }>(
+    `SELECT asset_id,uri,filename,width,height,creation_time,modification_time,duration,file_size
+     FROM videos WHERE last_seen_scan_id=? AND content_hash=?
+     ORDER BY creation_time DESC,asset_id ASC LIMIT ? OFFSET ?`,
+    scanId,contentHash,limit,offset
+  );
+  return rows.map((row)=>({
+    id:row.asset_id,uri:row.uri,filename:row.filename,width:row.width,height:row.height,
+    creationTime:row.creation_time,modificationTime:row.modification_time,duration:row.duration,fileSize:row.file_size
+  }));
 }
 
 export async function getLastCompletedVideoScanId() {
