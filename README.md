@@ -1,17 +1,18 @@
 # PhotoMind Android
 
-PhotoMind is a private, Android-first app for finding exact duplicate photos and videos on the device.
+PhotoMind is a private, Android-first app for organizing duplicate photos and videos locally, with an optional manual visual-similarity tool for photos.
 
 ## v1.0 product focus
 - Exact duplicate photos: metadata prefilter + local SHA-256 confirmation.
+- Visual similarity photos: optional manual pHash analysis for resized, recompressed, or slightly changed images; suggestions only, never automatic deletion.
 - Exact duplicate videos: file-size prefilter + local SHA-256 confirmation.
-- Preview and manual selection of confirmed duplicates.
+- Preview and manual review of results.
 - Android system trash with app confirmation and system confirmation.
 - Chinese-first, straightforward gallery-style UI.
 - Offline operation; no media uploads and no automatic deletion.
 
 ## Deliberately not in v1.0
-- AI photo understanding, perceptual similarity, best-shot selection, and quality scoring.
+- AI photo understanding, automatic best-shot selection, and quality scoring.
 - Compressed/transcoded video similarity or matching video segments.
 - Cloud backup, accounts, and social features.
 
@@ -19,7 +20,7 @@ PhotoMind is a private, Android-first app for finding exact duplicate photos and
 - React Native + Expo SDK 54 + TypeScript.
 - expo-media-library for permission-aware media enumeration.
 - expo-sqlite for separate local photo/video indexes.
-- Android Kotlin Expo Module for bounded streaming SHA-256 and recoverable system trash requests.
+- Android Kotlin Expo Module for bounded streaming SHA-256, perceptual hashes, and recoverable system trash requests.
 
 ## Development
 - Main product specification: [docs/PRODUCT_SPEC.md](docs/PRODUCT_SPEC.md)
