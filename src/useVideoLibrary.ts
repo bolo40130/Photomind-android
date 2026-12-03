@@ -67,6 +67,7 @@ export function useVideoLibrary() {
   const [duplicateGroups, setDuplicateGroups] = useState<VideoDuplicateGroup[]>([]);
   const [activeScanId, setActiveScanId] = useState<string | null>(null);
   const scanRun = useRef(0);
+  const recoveryReady = useRef(false);
 
   const refreshGroups = useCallback(async (scanId: string) => {
     const groups = await getExactDuplicateVideoGroups(scanId);
@@ -129,6 +130,8 @@ export function useVideoLibrary() {
 
     restoreIndex().catch(() => {
       if (isCurrent()) setError("恢复本地视频索引失败，但不会影响照片功能。你可以重新扫描视频。");
+    }).finally(() => {
+      if (isCurrent()) recoveryReady.current = true;
     });
     return () => { active = false; };
   }, []);
@@ -154,6 +157,10 @@ export function useVideoLibrary() {
   }, [activeScanId, duplicateGroups]);
 
   const scan = useCallback(async () => {
+    if (!recoveryReady.current) {
+      setError("正在恢复上次的视频索引，请稍后再开始新扫描。");
+      return;
+    }
     const runId = ++scanRun.current;
     const scanId = `video-${runId}-${Date.now()}`;
     setScanning(true);
