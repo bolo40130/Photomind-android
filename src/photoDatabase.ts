@@ -48,6 +48,8 @@ async function getDatabase() {
           ON photos(file_size, width, height);
         CREATE INDEX IF NOT EXISTS photos_creation_time
           ON photos(creation_time);
+        CREATE INDEX IF NOT EXISTS photos_scan_creation_asset
+          ON photos(last_seen_scan_id, creation_time DESC, asset_id ASC);
         CREATE INDEX IF NOT EXISTS photos_scan_id
           ON photos(last_seen_scan_id);
         CREATE INDEX IF NOT EXISTS photos_perceptual_hash
