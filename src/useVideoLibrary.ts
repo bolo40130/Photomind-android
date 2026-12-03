@@ -23,7 +23,7 @@ import {
   type LocalVideoRecord,
   type VideoDuplicateGroup
 } from "./photoDatabase";
-import { computeSha256, getVideoFileSize, isSha256Available } from "../modules/photo-features/src";
+import { computeSha256, getVideoFileSize, hasDetachedExternalVolumes, isSha256Available } from "../modules/photo-features/src";
 
 const PAGE_SIZE = 80;
 const HASH_BATCH_SIZE = 20;
@@ -284,7 +284,7 @@ export function useVideoLibrary() {
 
       if (scanRun.current === runId && !hasNextPage && !indexWarningShown) {
         // Limited-library access must never purge records the user did not expose.
-        if (response.accessPrivileges !== "limited") {
+        if (response.accessPrivileges !== "limited" && !hasDetachedExternalVolumes()) {
           await removeStaleIndexedVideos(scanId);
         }
         // Persist the fully indexed generation before hashing so a process death
