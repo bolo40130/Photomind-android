@@ -203,7 +203,7 @@ export function usePhotoLibrary() {
               const bytes = await new File(photo.uri).bytes();
               const digestBuffer = await Crypto.digest(Crypto.CryptoDigestAlgorithm.SHA256, bytes);
               const digest = Array.from(new Uint8Array(digestBuffer), (value) => value.toString(16).padStart(2, "0")).join("");
-              await saveContentHash(photo.id, digest);
+              await saveContentHash(photo.id, digest, scanId);
               processed += 1;
               setHashingCount(processed);
             } catch {
@@ -282,14 +282,14 @@ export function usePhotoLibrary() {
             if (!/^[0-9a-f]{16}$/i.test(hash)) {
               throw new Error("视觉特征计算返回了无效签名。");
             }
-            await savePerceptualHash(photo.id, hash.toLowerCase());
+            await savePerceptualHash(photo.id, hash.toLowerCase(), scanId);
             processed += 1;
             setVisualProgress(processed);
           } catch (e) {
             if (visualRun.current !== runId) break;
             failedCount += 1;
             const message = e instanceof Error ? e.message : "无法读取该照片的视觉特征。";
-            await markPerceptualHashError(photo.id, message);
+            await markPerceptualHashError(photo.id, message, scanId);
           }
         }
       }
