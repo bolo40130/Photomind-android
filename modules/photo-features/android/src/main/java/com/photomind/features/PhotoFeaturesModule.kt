@@ -1,20 +1,106 @@
 package com.photomind.features
 
+import android.app.Activity
+import android.content.ContentUris
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
 import android.net.Uri
+import android.os.Build
+import android.provider.MediaStore
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.exifinterface.media.ExifInterface
+import expo.modules.kotlin.Promise
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.cos
 
+private const val TRASH_REQUEST_LIMIT = 500
+
 class PhotoFeaturesModule : Module() {
+  private lateinit var trashLauncher: ActivityResultLauncher<IntentSenderRequest>
+  private var pendingTrashPromise: Promise? = null
+  private var pendingTrashCount = 0
+
   override fun definition() = ModuleDefinition {
     Name("PhotoFeatures")
 
+    RegisterActivityContracts {
+      trashLauncher = registerForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+      ) { _, result ->
+        val promise = pendingTrashPromise
+        if (promise != null) {
+          pendingTrashPromise = null
+          if (result.resultCode == Activity.RESULT_OK) {
+            promise.resolve(mapOf("status" to "trashed", "count" to pendingTrashCount))
+          } else {
+            promise.resolve(mapOf("status" to "cancelled", "count" to 0))
+          }
+          pendingTrashCount = 0
+        }
+      }
+    }
+
     AsyncFunction("computePerceptualHash") { uriString: String ->
       computeHash(uriString)
+    }
+
+    AsyncFunction("moveAssetsToTrash") { assetIds: List<String>, promise: Promise ->
+      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+        throw IllegalStateException("Android 11 及以上版本才支持通过系统请求移入照片回收站。")
+      }
+      if (pendingTrashPromise != null) {
+        throw IllegalStateException("已有一个回收站请求正在等待系统确认。")
+      }
+      val ids = assetIds.map { rawId ->
+        rawId.substringAfterLast('/').substringAfterLast(':').toLongOrNull()
+          ?: throw IllegalArgumentException("照片索引无效，无法安全定位原始照片。")
+      }.distinct()
+      if (ids.isEmpty()) throw IllegalArgumentException("请先选择需要移入回收站的照片。")
+      if (ids.size > TRASH_REQUEST_LIMIT) {
+        throw IllegalArgumentException("单次最多选择 $TRASH_REQUEST_LIMIT 张照片，请分批操作。")
+      }
+
+      val context = appContext.reactContext
+        ?: throw IllegalStateException("PhotoMind Android context is unavailable.")
+      val collection = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
+      val placeholders = ids.joinToString(",") { "?" }
+      val selection = "${MediaStore.Images.Media._ID} IN ($placeholders)"
+      val foundIds = mutableListOf<Long>()
+      context.contentResolver.query(
+        collection,
+        arrayOf(MediaStore.Images.Media._ID),
+        selection,
+        ids.map { it.toString() }.toTypedArray(),
+        null
+      )?.use { cursor ->
+        val idColumn = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
+        while (cursor.moveToNext()) foundIds.add(cursor.getLong(idColumn))
+      }
+
+      if (foundIds.isEmpty()) {
+        throw IllegalStateException("所选照片已不存在或当前系统无法访问，请重新扫描相册。")
+      }
+      if (foundIds.size != ids.size) {
+        throw IllegalStateException("部分照片已不存在或不可访问。为避免误操作，请重新扫描后再选择。")
+      }
+
+      val uris = foundIds.map { ContentUris.withAppendedId(collection, it) }
+      val request = MediaStore.createTrashRequest(context.contentResolver, uris, true)
+      pendingTrashCount = uris.size
+      pendingTrashPromise = promise
+      try {
+        trashLauncher.launch(IntentSenderRequest.Builder(request.intentSender).build())
+      } catch (error: Throwable) {
+        pendingTrashPromise = null
+        pendingTrashCount = 0
+        throw error
+      }
     }
   }
 
@@ -26,12 +112,21 @@ class PhotoFeaturesModule : Module() {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     val boundsStream = context.contentResolver.openInputStream(uri)
       ?: throw IllegalArgumentException("Unable to open the selected photo.")
-    boundsStream.use { input ->
-      BitmapFactory.decodeStream(input, null, bounds)
-    }
+    boundsStream.use { input -> BitmapFactory.decodeStream(input, null, bounds) }
 
     if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
       throw IllegalArgumentException("The selected photo has invalid image dimensions.")
+    }
+
+    val orientation = try {
+      context.contentResolver.openInputStream(uri)?.use { input ->
+        ExifInterface(input).getAttributeInt(
+          ExifInterface.TAG_ORIENTATION,
+          ExifInterface.ORIENTATION_NORMAL
+        )
+      } ?: ExifInterface.ORIENTATION_NORMAL
+    } catch (_: Exception) {
+      ExifInterface.ORIENTATION_NORMAL
     }
 
     var sampleSize = 1
@@ -47,8 +142,10 @@ class PhotoFeaturesModule : Module() {
       BitmapFactory.decodeStream(input, null, options)
     } ?: throw IllegalArgumentException("Unable to decode the selected photo.")
 
-    val scaled = Bitmap.createScaledBitmap(decoded, 32, 32, true)
-    if (scaled !== decoded) decoded.recycle()
+    val oriented = applyExifOrientation(decoded, orientation)
+    if (oriented !== decoded) decoded.recycle()
+    val scaled = Bitmap.createScaledBitmap(oriented, 32, 32, true)
+    if (scaled !== oriented) oriented.recycle()
 
     try {
       val pixels = Array(32) { y ->
@@ -103,5 +200,26 @@ class PhotoFeaturesModule : Module() {
     } finally {
       scaled.recycle()
     }
+  }
+
+  private fun applyExifOrientation(bitmap: Bitmap, orientation: Int): Bitmap {
+    val matrix = Matrix()
+    when (orientation) {
+      ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.setScale(-1f, 1f)
+      ExifInterface.ORIENTATION_ROTATE_180 -> matrix.setRotate(180f)
+      ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.setScale(1f, -1f)
+      ExifInterface.ORIENTATION_TRANSPOSE -> {
+        matrix.setRotate(90f)
+        matrix.postScale(-1f, 1f)
+      }
+      ExifInterface.ORIENTATION_ROTATE_90 -> matrix.setRotate(90f)
+      ExifInterface.ORIENTATION_TRANSVERSE -> {
+        matrix.setRotate(-90f)
+        matrix.postScale(-1f, 1f)
+      }
+      ExifInterface.ORIENTATION_ROTATE_270 -> matrix.setRotate(-90f)
+      else -> return bitmap
+    }
+    return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
   }
 }
