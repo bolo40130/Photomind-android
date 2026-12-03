@@ -42,6 +42,22 @@ async function getDatabase() {
         CREATE INDEX IF NOT EXISTS videos_scan_size ON videos(last_seen_scan_id,file_size);
         CREATE INDEX IF NOT EXISTS videos_scan_hash ON videos(last_seen_scan_id,content_hash);
         CREATE INDEX IF NOT EXISTS videos_scan_time ON videos(last_seen_scan_id,creation_time DESC,asset_id ASC);
+        CREATE TABLE IF NOT EXISTS video_hash_failures (
+          scan_id TEXT NOT NULL,
+          asset_id TEXT NOT NULL,
+          modification_time INTEGER NOT NULL,
+          file_size INTEGER NOT NULL,
+          width INTEGER NOT NULL,
+          height INTEGER NOT NULL,
+          duration REAL NOT NULL,
+          error_message TEXT NOT NULL,
+          attempts INTEGER NOT NULL DEFAULT 1,
+          next_retry_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL,
+          PRIMARY KEY(scan_id, asset_id)
+        );
+        CREATE INDEX IF NOT EXISTS video_hash_failures_retry
+          ON video_hash_failures(scan_id, next_retry_at);
         CREATE TABLE IF NOT EXISTS scan_state (
           state_key TEXT PRIMARY KEY NOT NULL,
           state_value TEXT NOT NULL
@@ -816,6 +832,7 @@ export async function discardVideoScanBackup() {
 
 export async function getUnhashedVideoCandidates(scanId: string, limit = 40): Promise<VideoDuplicateItem[]> {
   const db = await getDatabase();
+  const now = Date.now();
   return db.getAllAsync<VideoDuplicateItem>(
     `SELECT v.asset_id AS id,v.uri,v.filename,v.width,v.height,v.creation_time AS creationTime,
       v.modification_time AS modificationTime,v.duration,v.file_size AS fileSize
@@ -824,14 +841,65 @@ export async function getUnhashedVideoCandidates(scanId: string, limit = 40): Pr
        AND v.content_hash IS NULL
        AND EXISTS (SELECT 1 FROM videos peer WHERE peer.last_seen_scan_id=v.last_seen_scan_id
          AND peer.file_size=v.file_size AND peer.asset_id!=v.asset_id)
+       AND NOT EXISTS (
+         SELECT 1 FROM video_hash_failures f
+         WHERE f.scan_id=v.last_seen_scan_id AND f.asset_id=v.asset_id
+           AND f.modification_time=v.modification_time AND f.file_size=v.file_size
+           AND f.width=v.width AND f.height=v.height AND f.duration=v.duration
+           AND f.next_retry_at>?
+       )
      ORDER BY v.file_size DESC,v.asset_id ASC LIMIT ?`,
-    scanId,limit
+    scanId,now,limit
   );
 }
 
 export async function saveVideoContentHash(id: string, digest: string, scanId: string) {
   const db = await getDatabase();
-  await db.runAsync("UPDATE videos SET content_hash=? WHERE asset_id=? AND last_seen_scan_id=?",digest,id,scanId);
+  await db.withTransactionAsync(async () => {
+    await db.runAsync(
+      "UPDATE videos SET content_hash=? WHERE asset_id=? AND last_seen_scan_id=?",
+      digest,id,scanId
+    );
+    await db.runAsync(
+      "DELETE FROM video_hash_failures WHERE scan_id=? AND asset_id=?",
+      scanId,id
+    );
+  });
+}
+
+export async function saveVideoHashFailure(video: VideoDuplicateItem, scanId: string, error: unknown) {
+  const db = await getDatabase();
+  const previous = await db.getFirstAsync<{ attempts: number }>(
+    `SELECT attempts FROM video_hash_failures
+     WHERE scan_id=? AND asset_id=? AND modification_time=? AND file_size=?
+       AND width=? AND height=? AND duration=?`,
+    scanId,video.id,video.modificationTime,video.fileSize,video.width,video.height,video.duration
+  );
+  const attempts = (previous?.attempts ?? 0) + 1;
+  const delayMs = Math.min(6 * 60 * 60 * 1000, attempts === 1 ? 60_000 : attempts === 2 ? 5 * 60_000 : attempts === 3 ? 30 * 60_000 : 6 * 60 * 60 * 1000);
+  const message = error instanceof Error ? error.message.slice(0, 500) : String(error).slice(0, 500);
+  await db.runAsync(
+    `INSERT INTO video_hash_failures (
+      scan_id,asset_id,modification_time,file_size,width,height,duration,
+      error_message,attempts,next_retry_at,updated_at
+    ) VALUES (?,?,?,?,?,?,?,?,?,?,?)
+    ON CONFLICT(scan_id,asset_id) DO UPDATE SET
+      modification_time=excluded.modification_time,file_size=excluded.file_size,
+      width=excluded.width,height=excluded.height,duration=excluded.duration,
+      error_message=excluded.error_message,attempts=excluded.attempts,
+      next_retry_at=excluded.next_retry_at,updated_at=excluded.updated_at`,
+    scanId,video.id,video.modificationTime,video.fileSize,video.width,video.height,video.duration,
+    message,attempts,Date.now()+delayMs,Date.now()
+  );
+}
+
+export async function getVideoHashFailureCount(scanId: string): Promise<number> {
+  const db = await getDatabase();
+  const row = await db.getFirstAsync<{ count: number }>(
+    "SELECT COUNT(*) AS count FROM video_hash_failures WHERE scan_id=?",
+    scanId
+  );
+  return row?.count ?? 0;
 }
 
 export async function getExactDuplicateVideoGroups(scanId: string): Promise<VideoDuplicateGroup[]> {
