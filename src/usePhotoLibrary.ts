@@ -5,6 +5,9 @@ import {
   getBurstCandidateGroups,
   getExactDuplicateGroups,
   getLastCompletedScanId,
+  getInterruptedScan,
+  beginOrResumeScan,
+  saveScanCheckpoint,
   getMetadataDuplicateCandidates,
   getPerceptualHashRecordsPage,
   getPhotosByIds,
@@ -125,7 +128,7 @@ export function usePhotoLibrary() {
     const runId = ++scanRun.current;
     visualRun.current += 1;
     setVisualAnalyzing(false);
-    const scanId = `${runId}-${Date.now()}`;
+    let scanId = `${runId}-${Date.now()}`;
     setScanning(true);
     setHashing(false);
     setHashingCount(0);
@@ -199,6 +202,7 @@ export function usePhotoLibrary() {
         if (scanRun.current !== runId) break;
         count += batch.length;
         setScannedCount(count);
+        await saveScanCheckpoint(scanId, count);
         setTotalCount(page.totalCount);
         cursor = page.endCursor;
         hasNextPage = page.hasNextPage && batch.length > 0;
