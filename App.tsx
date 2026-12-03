@@ -271,13 +271,13 @@ function CategoryPage({similar, candidateGroups, exactDuplicateGroups, burstGrou
   const confirmTrash = () => {
     if (selectedIds.length === 0) return;
     const selected = new Set(selectedIds);
-    const wouldRemoveEveryCopy = groups.some((group) =>
-      group.videos.length === group.totalCount
-      && group.videos.length > 1
-      && group.videos.every((video) => selected.has(video.id))
+    const wouldRemoveEveryCopy = exactDuplicateGroups.some((group) =>
+      group.photos.length === group.totalCount
+      && group.totalCount > 1
+      && group.photos.every((photo) => selected.has(photo.id))
     );
     if (wouldRemoveEveryCopy) {
-      Alert.alert("请至少保留一份", "你选中了某个重复组里的全部视频。为了避免把所有副本都移入回收站，请取消选择其中至少一个视频。");
+      Alert.alert("请至少保留一份", "你选中了某个已确认重复组里的全部照片。请至少取消选择一张，避免把所有副本都移入回收站。");
       return;
     }
     if (!isSystemTrashAvailable()) {
@@ -289,18 +289,25 @@ function CategoryPage({similar, candidateGroups, exactDuplicateGroups, burstGrou
       {text:"继续", style:"destructive", onPress:async()=>{
         try {
           const result = await moveAssetsToTrash(selectedIds);
-          if (result.status === "trashed") {
-            // Android completes the trash operation before returning RESULT_OK.
-            // Remove confirmed IDs so limited-library scans cannot retain stale rows.
-            setSelectedIds([]);
+          if (result.status === "trashed" || result.status === "partial") {
+            const confirmedIds = result.assetIds;
             try {
-              await removePhotosFromIndex(selectedIds);
+              await removePhotosFromIndex(confirmedIds);
             } catch {
-              Alert.alert("照片已移入回收站", `系统已确认处理 ${result.count} 张照片，但本地索引暂时未能清理。重新扫描后应用会尝试同步。`);
+              Alert.alert("照片已移入回收站", `系统已确认处理 ${confirmedIds.length} 张照片，但本地索引暂时未能清理。重新扫描后应用会尝试同步。`);
               onScan();
               return;
             }
-            Alert.alert("已移入系统回收站", `系统已确认处理 ${result.count} 张照片。你可以在设备相册的回收站中查看。`);
+            const confirmed = new Set(confirmedIds);
+            setSelectedIds((current) => current.filter((id) => !confirmed.has(id)));
+            if (result.status === "partial") {
+              Alert.alert("部分照片已移入回收站", `系统确认处理了 ${confirmedIds.length} 张照片，其余照片仍保留在列表中。`);
+            } else {
+              Alert.alert("已移入系统回收站", `系统已确认处理 ${confirmedIds.length} 张照片。你可以在设备相册的回收站中查看。`);
+            }
+            onScan();
+          } else if (result.status === "unverified") {
+            Alert.alert("暂时无法确认结果", "系统已返回操作结果，但 PhotoMind 无法核实哪些照片已进入回收站。索引和选择均予以保留，请重新扫描核对。");
             onScan();
           } else {
             Alert.alert("操作已取消", "系统没有移动任何照片。");
@@ -437,6 +444,16 @@ function VideoDuplicatePage({videoCount, groups, scanning, hashing, scannedCount
   const toggle = (id:string) => setSelectedIds((current)=>current.includes(id)?current.filter((item)=>item!==id):current.concat(id));
   const confirmTrash = () => {
     if (selectedIds.length === 0) return;
+    const selected = new Set(selectedIds);
+    const wouldRemoveEveryCopy = groups.some((group) =>
+      group.videos.length === group.totalCount
+      && group.totalCount > 1
+      && group.videos.every((video) => selected.has(video.id))
+    );
+    if (wouldRemoveEveryCopy) {
+      Alert.alert("请至少保留一份","你选中了某个重复组里的全部视频。请至少取消选择一个视频，避免把所有副本都移入回收站。");
+      return;
+    }
     if (!isSystemTrashAvailable()) {
       Alert.alert("当前系统暂不支持","安全移入系统回收站需要 Android 11 或更高版本。本应用不会改用永久删除。");
       return;
@@ -446,17 +463,25 @@ function VideoDuplicatePage({videoCount, groups, scanning, hashing, scannedCount
       {text:"继续",style:"destructive",onPress:async()=>{
         try {
           const result = await moveVideoAssetsToTrash(selectedIds);
-          if (result.status === "trashed") {
+          if (result.status === "trashed" || result.status === "partial") {
+            const confirmedIds = result.assetIds;
             try {
-              await removeVideosFromIndex(selectedIds);
+              await removeVideosFromIndex(confirmedIds);
             } catch {
-              Alert.alert("视频已移入回收站",`系统已确认处理 ${result.count} 个视频，但本地索引暂时未能清理。重新扫描后应用会同步。`);
-              setSelectedIds([]);
+              Alert.alert("视频已移入回收站",`系统已确认处理 ${confirmedIds.length} 个视频，但本地索引暂时未能清理。重新扫描后应用会同步。`);
               onScan();
               return;
             }
-            setSelectedIds([]);
-            Alert.alert("已移入系统回收站",`系统已确认处理 ${result.count} 个视频。`);
+            const confirmed = new Set(confirmedIds);
+            setSelectedIds((current)=>current.filter((id)=>!confirmed.has(id)));
+            if (result.status === "partial") {
+              Alert.alert("部分视频已移入回收站",`系统确认处理了 ${confirmedIds.length} 个视频，其余视频仍保留在列表中。`);
+            } else {
+              Alert.alert("已移入系统回收站",`系统已确认处理 ${confirmedIds.length} 个视频。`);
+            }
+            onScan();
+          } else if (result.status === "unverified") {
+            Alert.alert("暂时无法确认结果","系统已返回操作结果，但 PhotoMind 无法核实哪些视频已进入回收站。索引和选择均予以保留，请重新扫描核对。");
             onScan();
           } else {
             Alert.alert("操作已取消","系统没有移动任何视频。");
