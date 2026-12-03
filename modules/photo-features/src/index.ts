@@ -1,8 +1,9 @@
 import { requireNativeModule } from "expo-modules-core";
 
 type TrashResult = {
-  status: "trashed" | "cancelled";
+  status: "trashed" | "partial" | "cancelled" | "unverified";
   count: number;
+  assetIds: string[];
 };
 
 type PhotoFeaturesNativeModule = {
