@@ -4,6 +4,7 @@ import { File } from "expo-file-system";
 import {
   getBurstCandidateGroups,
   getExactDuplicateGroups,
+  getDuplicateGroupPhotosPage,
   getLastCompletedScanId,
   getIndexedPhotoMetadata,
   getInterruptedScan,
@@ -337,6 +338,30 @@ export function usePhotoLibrary() {
     }
   }, [similarityGroups, burstGroups]);
 
+  const loadMoreDuplicatePhotos = useCallback(async (groupKey: string, kind: "exact" | "candidate") => {
+    const groups = kind === "exact" ? exactDuplicateGroups : candidateGroups;
+    const group = groups.find((item) => item.key === groupKey);
+    if (!group || group.photos.length >= group.totalCount) return;
+
+    const scanId = activeScanId ?? await getLastCompletedScanId();
+    if (!scanId) return;
+    const nextPhotos = await getDuplicateGroupPhotosPage(
+      scanId, groupKey, kind, group.photos.length, PERCEPTUAL_DISPLAY_LIMIT
+    );
+    if (nextPhotos.length === 0) return;
+
+    const updateGroups = (current: MetadataCandidateGroup[]) => current.map((item) => {
+      if (item.key !== groupKey) return item;
+      const existing = new Set(item.photos.map((photo) => photo.id));
+      return {
+        ...item,
+        photos: item.photos.concat(nextPhotos.filter((photo) => !existing.has(photo.id)))
+      };
+    });
+    if (kind === "exact") setExactDuplicateGroups(updateGroups);
+    else setCandidateGroups(updateGroups);
+  }, [activeScanId, exactDuplicateGroups, candidateGroups]);
+
   const cancelVisualAnalysis = useCallback(() => {
     visualRun.current += 1;
     setVisualAnalyzing(false);
@@ -413,7 +438,7 @@ export function usePhotoLibrary() {
   return {
     permission, photos, totalCount, scannedCount, scanning, hashing, hashingCount,
     error, candidateGroups, exactDuplicateGroups, burstGroups, similarityGroups,
-    visualAnalyzing, visualProgress, visualError, analyzeVisualSimilarity, cancelVisualAnalysis, loadMoreSimilarityPhotos,
+    visualAnalyzing, visualProgress, visualError, analyzeVisualSimilarity, cancelVisualAnalysis, loadMoreSimilarityPhotos, loadMoreDuplicatePhotos,
     activeScanId, scan, cancelScan
   };
 }

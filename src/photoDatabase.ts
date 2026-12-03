@@ -513,6 +513,32 @@ export async function getExactDuplicateGroups(scanId: string): Promise<MetadataC
   return Array.from(groups.values()).filter((group) => group.photos.length > 1);
 }
 
+
+export async function getDuplicateGroupPhotosPage(
+  scanId: string,
+  groupKey: string,
+  kind: "exact" | "candidate",
+  offset: number,
+  limit = 24
+): Promise<MetadataCandidatePhoto[]> {
+  const db = await getDatabase();
+  const predicate = kind === "exact"
+    ? "content_hash = ?"
+    : "file_size || '-' || width || 'x' || height = ?";
+  const rows = await db.getAllAsync<{
+    id: string; uri: string; filename: string; width: number;
+    height: number; creationTime: number; fileSize: number | null;
+  }>(`
+    SELECT asset_id AS id, uri, filename, width, height,
+      creation_time AS creationTime, file_size AS fileSize
+    FROM photos
+    WHERE last_seen_scan_id = ? AND ${predicate}
+    ORDER BY creation_time DESC, asset_id ASC
+    LIMIT ? OFFSET ?
+  `, scanId, groupKey, limit, Math.max(0, offset));
+  return rows.map((row) => ({ ...row, fileSize: row.fileSize ?? 0 }));
+}
+
 export type BurstCandidateGroup = {
   key: string;
   width: number;
