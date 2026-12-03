@@ -23,11 +23,11 @@ import kotlin.math.PI
 import kotlin.math.cos
 
 private const val TRASH_REQUEST_LIMIT = 500
-private const val TRASH_REQUEST_CODE = 7341
-private const val VIDEO_TRASH_REQUEST_CODE = 7342
 
 class PhotoFeaturesModule : Module() {
   private val trashRequestLock = Any()
+  private var nextTrashRequestCode = 7341
+  private var pendingTrashRequestCode: Int? = null
   private var pendingTrashPromise: Promise? = null
   private var pendingTrashAssetIds: List<String> = emptyList()
   private var pendingTrashMediaUris: List<String> = emptyList()
@@ -113,13 +113,17 @@ class PhotoFeaturesModule : Module() {
         if (pendingTrashPromise != null || pendingVideoTrashPromise != null) {
           throw IllegalStateException("已有一个回收站请求正在等待系统确认。")
         }
+        val requestCode = nextTrashRequestCode
+        nextTrashRequestCode = if (nextTrashRequestCode >= 60000) 7341 else nextTrashRequestCode + 1
+        pendingTrashRequestCode = requestCode
         pendingTrashAssetIds = media.map { it.assetId }
         pendingTrashMediaUris = media.map { it.uri.toString() }
         pendingTrashPromise = promise
         try {
-          appContext.throwingActivity.startIntentSenderForResult(request.intentSender, TRASH_REQUEST_CODE, null, 0, 0, 0)
+          appContext.throwingActivity.startIntentSenderForResult(request.intentSender, requestCode, null, 0, 0, 0)
         } catch (error: Throwable) {
           pendingTrashPromise = null
+          pendingTrashRequestCode = null
           pendingTrashAssetIds = emptyList()
           pendingTrashMediaUris = emptyList()
           throw error
@@ -140,13 +144,17 @@ class PhotoFeaturesModule : Module() {
         if (pendingTrashPromise != null || pendingVideoTrashPromise != null) {
           throw IllegalStateException("已有一个回收站请求正在等待系统确认。")
         }
+        val requestCode = nextTrashRequestCode
+        nextTrashRequestCode = if (nextTrashRequestCode >= 60000) 7341 else nextTrashRequestCode + 1
+        pendingTrashRequestCode = requestCode
         pendingVideoTrashAssetIds = media.map { it.assetId }
         pendingVideoTrashMediaUris = media.map { it.uri.toString() }
         pendingVideoTrashPromise = promise
         try {
-          appContext.throwingActivity.startIntentSenderForResult(request.intentSender, VIDEO_TRASH_REQUEST_CODE, null, 0, 0, 0)
+          appContext.throwingActivity.startIntentSenderForResult(request.intentSender, requestCode, null, 0, 0, 0)
         } catch (error: Throwable) {
           pendingVideoTrashPromise = null
+          pendingTrashRequestCode = null
           pendingVideoTrashAssetIds = emptyList()
           pendingVideoTrashMediaUris = emptyList()
           throw error
@@ -156,32 +164,32 @@ class PhotoFeaturesModule : Module() {
 
     OnActivityResult { _, payload ->
       val pending = synchronized(trashRequestLock) {
-        when (payload.requestCode) {
-          TRASH_REQUEST_CODE -> {
-            val result = Triple(pendingTrashPromise, pendingTrashAssetIds, pendingTrashMediaUris)
-            pendingTrashPromise = null
-            pendingTrashAssetIds = emptyList()
-            pendingTrashMediaUris = emptyList()
-            result
+        if (pendingTrashRequestCode != payload.requestCode) {
+          null
+        } else {
+          pendingTrashRequestCode = null
+          val photoPromise = pendingTrashPromise
+          val videoPromise = pendingVideoTrashPromise
+          val result = when {
+            photoPromise != null -> Triple(photoPromise, pendingTrashAssetIds, pendingTrashMediaUris)
+            videoPromise != null -> Triple(videoPromise, pendingVideoTrashAssetIds, pendingVideoTrashMediaUris)
+            else -> null
           }
-          VIDEO_TRASH_REQUEST_CODE -> {
-            val result = Triple(pendingVideoTrashPromise, pendingVideoTrashAssetIds, pendingVideoTrashMediaUris)
-            pendingVideoTrashPromise = null
-            pendingVideoTrashAssetIds = emptyList()
-            pendingVideoTrashMediaUris = emptyList()
-            result
-          }
-          else -> null
+          pendingTrashPromise = null
+          pendingTrashAssetIds = emptyList()
+          pendingTrashMediaUris = emptyList()
+          pendingVideoTrashPromise = null
+          pendingVideoTrashAssetIds = emptyList()
+          pendingVideoTrashMediaUris = emptyList()
+          result
         }
       }
       if (pending != null) {
         val (promise, expectedIds, expectedUris) = pending
-        if (promise != null) {
-          if (payload.resultCode != Activity.RESULT_OK) {
-            promise.resolve(mapOf("status" to "cancelled", "count" to 0, "assetIds" to emptyList<String>()))
-          } else {
-            promise.resolve(resolveConfirmedTrashIds(expectedIds, expectedUris))
-          }
+        if (payload.resultCode != Activity.RESULT_OK) {
+          promise.resolve(mapOf("status" to "cancelled", "count" to 0, "assetIds" to emptyList<String>()))
+        } else {
+          promise.resolve(resolveConfirmedTrashIds(expectedIds, expectedUris))
         }
       }
     }
