@@ -13,6 +13,7 @@ type PhotoFeaturesNativeModule = {
   getVideoFileSize(uri: string): Promise<number | null>;
   moveAssetsToTrash(assetIds: string[], mediaUris: string[]): Promise<TrashResult>;
   moveVideoAssetsToTrash(assetIds: string[], mediaUris: string[]): Promise<TrashResult>;
+  verifyTrashedAssets(assetIds: string[], mediaUris: string[], mediaKind: "photo" | "video"): Promise<{ resolved: boolean; assetIds: string[] }>;
   isSystemTrashAvailable(): boolean;
   hasDetachedExternalVolumes(): boolean;
 };
@@ -87,4 +88,16 @@ export async function getVideoFileSize(uri: string): Promise<number | null> {
   if (!uri) return null;
   if (!nativeModule) return null;
   return nativeModule.getVideoFileSize(uri);
+}
+
+export async function verifyTrashedAssets(
+  assetIds: string[],
+  mediaUris: string[],
+  mediaKind: "photo" | "video"
+): Promise<{ resolved: boolean; assetIds: string[] }> {
+  if (!nativeModule) throw new Error("当前安装包尚未包含系统回收站核验模块。");
+  if (assetIds.length === 0 || assetIds.length !== mediaUris.length) {
+    throw new Error("回收站恢复记录不完整。");
+  }
+  return nativeModule.verifyTrashedAssets(assetIds, mediaUris, mediaKind);
 }
