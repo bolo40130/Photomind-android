@@ -156,6 +156,17 @@ export function usePhotoLibrary() {
 
       setPermission(response.accessPrivileges === "limited" ? "limited" : "granted");
 
+      const interrupted = await getInterruptedScan();
+      if (scanRun.current !== runId) return;
+      if (interrupted) {
+        scanId = interrupted.scanId;
+        // Restart from page one: opaque MediaLibrary cursors are not durable across process restarts.
+        await saveScanCheckpoint(scanId, 0);
+      } else {
+        await beginOrResumeScan(scanId);
+      }
+      if (scanRun.current !== runId) return;
+
       let cursor: string | undefined;
       let hasNextPage = true;
       let count = 0;
@@ -213,6 +224,8 @@ export function usePhotoLibrary() {
         if (scanRun.current !== runId) break;
         count += batch.length;
         setScannedCount(count);
+        await saveScanCheckpoint(scanId, count);
+        if (scanRun.current !== runId) break;
         await saveScanCheckpoint(scanId, count);
         setTotalCount(page.totalCount);
         cursor = page.endCursor;
