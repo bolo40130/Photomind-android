@@ -25,6 +25,7 @@ import {
 } from "./photoDatabase";
 import { computePerceptualHash, computeSha256, hasDetachedExternalVolumes, isPerceptualHashAvailable, isSha256Available } from "../modules/photo-features/src";
 import { buildPerceptualGroups, type PerceptualCandidateGroup, type PerceptualPhoto } from "./perceptualGroups";
+import { recoverPendingTrashOperations } from "./trashRecovery";
 
 export type LocalPhoto = {
   id: string;
@@ -93,7 +94,8 @@ export function usePhotoLibrary() {
 
   useEffect(() => {
     let active = true;
-    getLastCompletedScanId()
+    recoverPendingTrashOperations()
+      .then(() => getLastCompletedScanId())
       .then(async (scanId) => {
         if (!scanId) return;
         const [candidates, exact] = await Promise.all([
@@ -137,6 +139,8 @@ export function usePhotoLibrary() {
     setScannedCount(0);
 
     try {
+      await recoverPendingTrashOperations();
+      if (scanRun.current !== runId) return;
       const current = await MediaLibrary.getPermissionsAsync(false, ["photo"]);
       let response = current;
       if (!current.granted && current.accessPrivileges !== "limited") {
