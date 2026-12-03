@@ -6,7 +6,7 @@ A local Android Expo Module named `PhotoFeatures` exposes `computePerceptualHash
 
 1. Opens the photo through Android's `ContentResolver`.
 2. Reads image bounds first and uses `BitmapFactory.Options.inSampleSize` to avoid decoding the full-resolution image where possible.
-3. Decodes and scales one image to 32 × 32 pixels.
+3. Reads the EXIF orientation tag and applies the corresponding rotate / mirror transform, then scales one image to 32 × 32 pixels.
 4. Converts pixels to grayscale.
 5. Computes the low-frequency 8 × 8 discrete cosine transform (DCT) coefficients using a separable transform.
 6. Uses the median of the 63 AC coefficients as the threshold and serializes the 64 comparison bits as a 16-character hexadecimal signature.
@@ -17,8 +17,8 @@ The implementation processes one URI per native call. It does not upload images 
 ## Important boundaries
 
 - A perceptual hash is a similarity fingerprint, not proof of identity.
-- Similarity grouping, Hamming-distance thresholds, transitive grouping, and user-facing confidence explanations still need to be implemented.
-- EXIF orientation normalization and robustness checks for screenshots, crops, rotations, and edited copies remain open items.
+- Similarity grouping currently uses a default Hamming-distance threshold of 8 and BK-tree candidate lookup; the threshold and transitive grouping behavior need validation against a representative library.
+- EXIF orientation values are normalized in code. Robustness checks for screenshots, crops, rotations, panoramas and edited copies remain open items.
 - Native module integration requires an Android development/production build. Expo Go does not contain this app-specific native module.
 - No build, test, or device validation has been run during this intermediate phase, per project instructions.
 
