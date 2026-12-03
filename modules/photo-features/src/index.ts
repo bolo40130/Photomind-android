@@ -7,6 +7,7 @@ type TrashResult = {
 
 type PhotoFeaturesNativeModule = {
   computePerceptualHash(uri: string): Promise<string>;
+  computeSha256(uri: string): Promise<string>;
   moveAssetsToTrash(assetIds: string[]): Promise<TrashResult>;
   isSystemTrashAvailable(): boolean;
 };
@@ -20,6 +21,17 @@ try {
 
 export function isPerceptualHashAvailable() {
   return nativeModule !== null;
+}
+export function isSha256Available() {
+  return nativeModule !== null;
+}
+
+export async function computeSha256(uri: string): Promise<string> {
+  if (!uri) throw new Error("A local photo URI is required.");
+  if (!nativeModule) {
+    throw new Error("当前安装包尚未包含本地 SHA-256 模块，请使用新版 Android 安装包。");
+  }
+  return nativeModule.computeSha256(uri);
 }
 
 export function isSystemTrashAvailable() {
