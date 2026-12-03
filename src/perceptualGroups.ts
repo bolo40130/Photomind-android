@@ -1,3 +1,5 @@
+import type { MetadataCandidatePhoto } from "./photoDatabase";
+
 export type PerceptualPhoto = {
   id: string;
   creationTime: number;
@@ -9,6 +11,10 @@ export type PerceptualGroupReference = {
   photoIds: string[];
   totalCount: number;
   maxRepresentativeDistance: number;
+};
+
+export type PerceptualCandidateGroup = PerceptualGroupReference & {
+  photos: MetadataCandidatePhoto[];
 };
 
 type HashNode = {
