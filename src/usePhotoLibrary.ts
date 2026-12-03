@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as MediaLibrary from "expo-media-library";
 import { File } from "expo-file-system";
-import * as Crypto from "expo-crypto";
 import {
   getBurstCandidateGroups,
   getExactDuplicateGroups,
   getLastCompletedScanId,
   getMetadataDuplicateCandidates,
-  getPerceptualHashPhotos,
+  getPerceptualHashRecordsPage,
+  getPhotosByIds,
   getUnhashedCandidatePhotos,
   getUnhashedPerceptualPhotos,
   markPerceptualHashError,
@@ -20,8 +20,8 @@ import {
   type BurstCandidateGroup,
   type MetadataCandidateGroup
 } from "./photoDatabase";
-import { computePerceptualHash, isPerceptualHashAvailable } from "../modules/photo-features/src";
-import { buildPerceptualGroups, type PerceptualCandidateGroup } from "./perceptualGroups";
+import { computePerceptualHash, computeSha256, isPerceptualHashAvailable, isSha256Available } from "../modules/photo-features/src";
+import { buildPerceptualGroups, type PerceptualCandidateGroup, type PerceptualPhoto } from "./perceptualGroups";
 
 export type LocalPhoto = {
   id: string;
@@ -36,6 +36,32 @@ export type LocalPhoto = {
 
 const PAGE_SIZE = 100;
 const HASH_BATCH_SIZE = 40;
+const PERCEPTUAL_PAGE_SIZE = 500;
+const PERCEPTUAL_DISPLAY_LIMIT = 24;
+
+async function loadPerceptualGroups(scanId: string): Promise<PerceptualCandidateGroup[]> {
+  const records: PerceptualPhoto[] = [];
+  let offset = 0;
+  while (true) {
+    const page = await getPerceptualHashRecordsPage(scanId, PERCEPTUAL_PAGE_SIZE, offset);
+    records.push(...page);
+    offset += page.length;
+    if (page.length < PERCEPTUAL_PAGE_SIZE) break;
+  }
+
+  const references = buildPerceptualGroups(records);
+  const displayIds = references.flatMap((group) => group.photoIds.slice(0, PERCEPTUAL_DISPLAY_LIMIT));
+  const photos = await getPhotosByIds(displayIds);
+  const byId = new Map(photos.map((photo) => [photo.id, photo]));
+
+  return references.map((group) => ({
+    ...group,
+    photos: group.photoIds
+      .slice(0, PERCEPTUAL_DISPLAY_LIMIT)
+      .map((id) => byId.get(id))
+      .filter((photo): photo is NonNullable<typeof photo> => photo !== undefined)
+  }));
+}
 
 export function usePhotoLibrary() {
   const [permission, setPermission] = useState<"unknown" | "granted" | "limited" | "denied">("unknown");
@@ -62,18 +88,18 @@ export function usePhotoLibrary() {
     getLastCompletedScanId()
       .then(async (scanId) => {
         if (!scanId) return;
-        const [candidates, exact, bursts, perceptualPhotos] = await Promise.all([
+        const [candidates, exact, bursts, perceptualGroups] = await Promise.all([
           getMetadataDuplicateCandidates(scanId),
           getExactDuplicateGroups(scanId),
           getBurstCandidateGroups(scanId),
-          getPerceptualHashPhotos(scanId)
+          loadPerceptualGroups(scanId)
         ]);
         if (active) {
           setActiveScanId(scanId);
           setCandidateGroups(candidates);
           setExactDuplicateGroups(exact);
           setBurstGroups(bursts);
-          setSimilarityGroups(buildPerceptualGroups(perceptualPhotos));
+          setSimilarityGroups(perceptualGroups);
         }
       })
       .catch(() => {
@@ -179,37 +205,40 @@ export function usePhotoLibrary() {
         }
         await setLastCompletedScanId(scanId);
         setActiveScanId(scanId);
-        const [initialCandidates, initialExact, initialBursts, initialPerceptualPhotos] = await Promise.all([
+        const [initialCandidates, initialExact, initialBursts, initialPerceptualGroups] = await Promise.all([
           getMetadataDuplicateCandidates(scanId),
           getExactDuplicateGroups(scanId),
           getBurstCandidateGroups(scanId),
-          getPerceptualHashPhotos(scanId)
+          loadPerceptualGroups(scanId)
         ]);
         setCandidateGroups(initialCandidates);
         setExactDuplicateGroups(initialExact);
         setBurstGroups(initialBursts);
-        setSimilarityGroups(buildPerceptualGroups(initialPerceptualPhotos));
+        setSimilarityGroups(initialPerceptualGroups);
 
         setHashing(true);
         let processed = 0;
         let hashFailed = false;
-        while (scanRun.current === runId && !hashFailed) {
-          const pending = await getUnhashedCandidatePhotos(scanId, HASH_BATCH_SIZE);
-          if (pending.length === 0) break;
+        if (!isSha256Available()) {
+          setError("当前安装包未包含本地 SHA-256 原生模块。候选照片会保留为待校验状态，不会被误判为完全重复。");
+        } else {
+          while (scanRun.current === runId && !hashFailed) {
+            const pending = await getUnhashedCandidatePhotos(scanId, HASH_BATCH_SIZE);
+            if (pending.length === 0) break;
 
-          for (const photo of pending) {
-            if (scanRun.current !== runId) break;
-            try {
-              const bytes = await new File(photo.uri).bytes();
-              const digestBuffer = await Crypto.digest(Crypto.CryptoDigestAlgorithm.SHA256, bytes);
-              const digest = Array.from(new Uint8Array(digestBuffer), (value) => value.toString(16).padStart(2, "0")).join("");
-              await saveContentHash(photo.id, digest, scanId);
-              processed += 1;
-              setHashingCount(processed);
-            } catch {
-              setError("部分候选照片无法读取，未将其误判为重复。稍后可以重新扫描再试。");
-              hashFailed = true;
-              break;
+            for (const photo of pending) {
+              if (scanRun.current !== runId) break;
+              try {
+                const digest = await computeSha256(photo.uri);
+                if (scanRun.current !== runId) break;
+                await saveContentHash(photo.id, digest, scanId);
+                processed += 1;
+                setHashingCount(processed);
+              } catch {
+                setError("部分候选照片无法读取，未将其误判为重复。稍后可以重新扫描再试。");
+                hashFailed = true;
+                break;
+              }
             }
           }
         }
@@ -295,8 +324,8 @@ export function usePhotoLibrary() {
       }
 
       if (visualRun.current === runId) {
-        const indexedPhotos = await getPerceptualHashPhotos(scanId);
-        setSimilarityGroups(buildPerceptualGroups(indexedPhotos));
+        const indexedGroups = await loadPerceptualGroups(scanId);
+        setSimilarityGroups(indexedGroups);
         if (failedCount > 0) {
           setVisualError(`${failedCount} 张照片无法生成视觉特征，已跳过这些照片，其余照片仍会继续分析。再次开始可重试。`);
         }
