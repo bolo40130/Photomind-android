@@ -24,6 +24,7 @@ import {
   type VideoDuplicateGroup
 } from "./photoDatabase";
 import { computeSha256, getVideoFileSize, hasDetachedExternalVolumes, isSha256Available } from "../modules/photo-features/src";
+import { recoverPendingTrashOperations } from "./trashRecovery";
 
 const PAGE_SIZE = 80;
 const HASH_BATCH_SIZE = 20;
@@ -93,6 +94,7 @@ export function useVideoLibrary() {
     const isCurrent = () => active && scanRun.current === runId;
 
     const restoreIndex = async () => {
+      await recoverPendingTrashOperations();
       await recoverVideoScanBackup();
       if (!isCurrent()) return;
       const pendingScanId = await getPendingVideoHashScanId();
@@ -186,6 +188,8 @@ export function useVideoLibrary() {
     let videoGenerationCheckpointed = false;
 
     try {
+      await recoverPendingTrashOperations();
+      if (scanRun.current !== runId) return;
       // Keep the prior complete generation intact until the new enumeration
       // reaches its durable hash-stage checkpoint.
       await beginVideoScanBackup();
