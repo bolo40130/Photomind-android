@@ -47,3 +47,12 @@ The native module requires a native development/build artifact; JavaScript-only 
 
 
 After Android returns a successful trash result, the app removes only the confirmed asset IDs from its local SQLite index before refreshing the visible library. This explicit cleanup also covers limited-library permission sessions, where a full stale-row purge is intentionally not performed. Cancelled or failed system requests do not alter the local index.
+
+
+## Volume-aware MediaStore resolution
+
+Trash requests now receive both the stable app index IDs and the original MediaLibrary content URIs. The native module validates the content URI authority, media collection path, media kind, and numeric item ID; it queries that exact item URI to obtain its actual `VOLUME_NAME`, verifies that the volume is currently exposed by `MediaStore.getExternalVolumeNames()`, and reconstructs the item URI using the volume-specific Images or Video collection. It never falls back to the aggregate primary external collection when volume resolution fails.
+
+After the system consent result, verification queries each exact volume-specific item URI with trashed rows included and checks both its ID and `IS_TRASHED=1`. The app removes only the original app index IDs paired with those individually verified URIs. This supports primary and secondary external volumes without treating equal numeric IDs on different volumes as interchangeable. Unrecognized providers, malformed URIs, missing items, or inaccessible volumes fail closed and preserve the local index.
+
+Mixed-volume requests are passed to one MediaStore trash request as the individually resolved item URIs. Device/OEM behavior for mixed-volume confirmation remains a final acceptance item; this source-only change has not been built or exercised.
