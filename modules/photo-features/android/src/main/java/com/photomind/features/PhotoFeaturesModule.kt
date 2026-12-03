@@ -53,6 +53,10 @@ class PhotoFeaturesModule : Module() {
       }
     }
 
+    AsyncFunction("verifyTrashedAssets") { assetIds: List<String>, mediaUris: List<String>, mediaKind: String ->
+      verifyTrashedAssetsAfterRestart(assetIds, mediaUris, mediaKind)
+    }
+
     AsyncFunction("computePerceptualHash") { uriString: String ->
       computeHash(uriString)
     }
@@ -295,6 +299,56 @@ class PhotoFeaturesModule : Module() {
       throw IllegalArgumentException("所选媒体包含重复或冲突的索引，请重新扫描。")
     }
     return resolved
+  }
+
+  private fun verifyTrashedAssetsAfterRestart(
+    assetIds: List<String>,
+    mediaUris: List<String>,
+    mediaKind: String
+  ): Map<String, Any> {
+    return try {
+      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+        return mapOf("resolved" to false, "assetIds" to emptyList<String>())
+      }
+      val context = appContext.reactContext
+        ?: throw IllegalStateException("PhotoMind Android context is unavailable.")
+      val expectedType = when (mediaKind) {
+        "photo" -> "images"
+        "video" -> "video"
+        else -> throw IllegalArgumentException("Unsupported media kind.")
+      }
+      val media = resolveTrashMedia(context, assetIds, mediaUris, expectedType)
+      val confirmedIds = mutableListOf<String>()
+      var fullyResolved = true
+      media.forEach { item ->
+        val queryArgs = Bundle().apply {
+          putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_INCLUDE)
+        }
+        val state = context.contentResolver.query(
+          item.uri,
+          arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.IS_TRASHED),
+          queryArgs,
+          null
+        )?.use { cursor ->
+          if (!cursor.moveToFirst()) null
+          else {
+            val idColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
+            val trashedColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.IS_TRASHED)
+            val expectedId = item.uri.lastPathSegment?.toLongOrNull()
+            if (cursor.getLong(idColumn) != expectedId || cursor.moveToNext()) null
+            else cursor.getInt(trashedColumn)
+          }
+        }
+        when (state) {
+          1 -> confirmedIds.add(item.assetId)
+          0 -> Unit
+          else -> fullyResolved = false
+        }
+      }
+      mapOf("resolved" to fullyResolved, "assetIds" to confirmedIds)
+    } catch (_: Throwable) {
+      mapOf("resolved" to false, "assetIds" to emptyList<String>())
+    }
   }
 
   private fun resolveConfirmedTrashIds(
