@@ -495,7 +495,7 @@ function VideoDuplicatePage({videoCount, groups, scanning, hashing, scannedCount
 
 function SettingsPage() {
   const rows=[
-    ["扫描范围","仅扫描照片，不扫描视频"],
+    ["扫描范围","照片与视频分开扫描、独立整理"],
     ["隐私保护","所有分析在本机完成"],
     ["删除方式","手动选择，并二次确认"],
     ["外观主题","跟随系统（可扩展浅色 / 深色）"],
