@@ -1,7 +1,13 @@
 import { requireNativeModule } from "expo-modules-core";
 
+type TrashResult = {
+  status: "trashed" | "cancelled";
+  count: number;
+};
+
 type PhotoFeaturesNativeModule = {
   computePerceptualHash(uri: string): Promise<string>;
+  moveAssetsToTrash(assetIds: string[]): Promise<TrashResult>;
 };
 
 let nativeModule: PhotoFeaturesNativeModule | null = null;
@@ -15,10 +21,22 @@ export function isPerceptualHashAvailable() {
   return nativeModule !== null;
 }
 
+export function isSystemTrashAvailable() {
+  return nativeModule !== null;
+}
+
 export async function computePerceptualHash(uri: string): Promise<string> {
   if (!uri) throw new Error("A local photo URI is required.");
   if (!nativeModule) {
-    throw new Error("当前安装包尚未包含本地视觉分析模块，请使用包含 PhotoMind 原生模块的新版安装包。");
+    throw new Error("当前安装包尚未包含 PhotoMind 本地视觉分析模块，请使用包含 PhotoMind 原生模块的新版安装包。");
   }
   return nativeModule.computePerceptualHash(uri);
+}
+
+export async function moveAssetsToTrash(assetIds: string[]): Promise<TrashResult> {
+  if (!assetIds.length) throw new Error("请先选择需要移入回收站的照片。");
+  if (!nativeModule) {
+    throw new Error("当前安装包尚未包含系统回收站模块，请使用新版 Android 安装包。");
+  }
+  return nativeModule.moveAssetsToTrash(assetIds);
 }
