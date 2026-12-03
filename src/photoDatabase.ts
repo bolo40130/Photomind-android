@@ -733,24 +733,75 @@ export async function beginVideoScanBackup() {
     await db.execAsync("CREATE TABLE IF NOT EXISTS videos_scan_backup AS SELECT * FROM videos WHERE 0");
     await db.runAsync("DELETE FROM videos_scan_backup");
     await db.runAsync("INSERT INTO videos_scan_backup SELECT * FROM videos");
+    const previousCompleted = await db.getFirstAsync<{state_value:string}>(
+      "SELECT state_value FROM scan_state WHERE state_key='last_completed_video_scan_id'"
+    );
+    const previousPending = await db.getFirstAsync<{state_value:string}>(
+      "SELECT state_value FROM scan_state WHERE state_key='pending_video_hash_scan_id'"
+    );
+    await db.runAsync(
+      "INSERT INTO scan_state(state_key,state_value) VALUES('video_scan_backup_completed_id',?) ON CONFLICT(state_key) DO UPDATE SET state_value=excluded.state_value",
+      previousCompleted?.state_value ?? ""
+    );
+    await db.runAsync(
+      "INSERT INTO scan_state(state_key,state_value) VALUES('video_scan_backup_pending_id',?) ON CONFLICT(state_key) DO UPDATE SET state_value=excluded.state_value",
+      previousPending?.state_value ?? ""
+    );
     await db.runAsync(
       "INSERT INTO scan_state(state_key,state_value) VALUES('video_scan_backup_active','1') ON CONFLICT(state_key) DO UPDATE SET state_value='1'"
     );
   });
 }
 
-export async function restoreVideoScanBackup() {
+export async function recoverVideoScanBackup() {
   const db = await getDatabase();
   await db.withTransactionAsync(async () => {
     const marker = await db.getFirstAsync<{ state_value: string }>(
       "SELECT state_value FROM scan_state WHERE state_key='video_scan_backup_active'"
     );
     if (!marker) return;
-    await db.execAsync("CREATE TABLE IF NOT EXISTS videos_scan_backup AS SELECT * FROM videos WHERE 0");
-    await db.runAsync("DELETE FROM videos");
-    await db.runAsync("INSERT INTO videos SELECT * FROM videos_scan_backup");
-    await db.runAsync("DELETE FROM videos_scan_backup");
-    await db.runAsync("DELETE FROM scan_state WHERE state_key='video_scan_backup_active'");
+
+    const currentPending = await db.getFirstAsync<{state_value:string}>(
+      "SELECT state_value FROM scan_state WHERE state_key='pending_video_hash_scan_id'"
+    );
+    const backupPending = await db.getFirstAsync<{state_value:string}>(
+      "SELECT state_value FROM scan_state WHERE state_key='video_scan_backup_pending_id'"
+    );
+    // A changed pending ID means enumeration reached its durable checkpoint;
+    // keep the new generation and simply retire the old snapshot.
+    if ((currentPending?.state_value ?? "") !== (backupPending?.state_value ?? "")) {
+      await db.runAsync("DELETE FROM videos_scan_backup");
+    } else {
+      await db.execAsync("CREATE TABLE IF NOT EXISTS videos_scan_backup AS SELECT * FROM videos WHERE 0");
+      await db.runAsync("DELETE FROM videos");
+      await db.runAsync("INSERT INTO videos SELECT * FROM videos_scan_backup");
+      const previousCompleted = await db.getFirstAsync<{state_value:string}>(
+        "SELECT state_value FROM scan_state WHERE state_key='video_scan_backup_completed_id'"
+      );
+      const previousPending = await db.getFirstAsync<{state_value:string}>(
+        "SELECT state_value FROM scan_state WHERE state_key='video_scan_backup_pending_id'"
+      );
+      if (previousCompleted?.state_value) {
+        await db.runAsync(
+          "INSERT INTO scan_state(state_key,state_value) VALUES('last_completed_video_scan_id',?) ON CONFLICT(state_key) DO UPDATE SET state_value=excluded.state_value",
+          previousCompleted.state_value
+        );
+      } else {
+        await db.runAsync("DELETE FROM scan_state WHERE state_key='last_completed_video_scan_id'");
+      }
+      if (previousPending?.state_value) {
+        await db.runAsync(
+          "INSERT INTO scan_state(state_key,state_value) VALUES('pending_video_hash_scan_id',?) ON CONFLICT(state_key) DO UPDATE SET state_value=excluded.state_value",
+          previousPending.state_value
+        );
+      } else {
+        await db.runAsync("DELETE FROM scan_state WHERE state_key='pending_video_hash_scan_id'");
+      }
+      await db.runAsync("DELETE FROM videos_scan_backup");
+    }
+    await db.runAsync(
+      "DELETE FROM scan_state WHERE state_key IN ('video_scan_backup_active','video_scan_backup_completed_id','video_scan_backup_pending_id')"
+    );
   });
 }
 
@@ -758,7 +809,7 @@ export async function discardVideoScanBackup() {
   const db = await getDatabase();
   await db.withTransactionAsync(async () => {
     await db.runAsync("DELETE FROM videos_scan_backup");
-    await db.runAsync("DELETE FROM scan_state WHERE state_key='video_scan_backup_active'");
+    await db.runAsync("DELETE FROM scan_state WHERE state_key IN ('video_scan_backup_active','video_scan_backup_completed_id','video_scan_backup_pending_id')");
   });
 }
 
