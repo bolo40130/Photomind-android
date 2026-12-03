@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   View, Text, StyleSheet, ScrollView, Pressable, StatusBar,
   Image, ActivityIndicator, Modal, Alert
@@ -13,7 +13,7 @@ import {
 import { colors as c } from "./src/theme";
 import { usePhotoLibrary } from "./src/usePhotoLibrary";
 import { useVideoLibrary } from "./src/useVideoLibrary";
-import { isSystemTrashAvailable, moveAssetsToTrash, moveVideoAssetsToTrash } from "./modules/photo-features/src";
+import { getVideoThumbnail, isSystemTrashAvailable, moveAssetsToTrash, moveVideoAssetsToTrash } from "./modules/photo-features/src";
 import { removePhotosFromIndex, removeVideosFromIndex, type VideoDuplicateGroup } from "./src/photoDatabase";
 import type { BurstCandidateGroup, MetadataCandidateGroup, MetadataCandidatePhoto } from "./src/photoDatabase";
 import type { PerceptualCandidateGroup } from "./src/perceptualGroups";
@@ -399,6 +399,26 @@ function formatDuration(seconds:number) {
     : `${minutes}:${String(remainder).padStart(2,"0")}`;
 }
 
+function VideoDuplicateRow({video,selected,onToggle}:{video:VideoDuplicateGroup["videos"][number];selected:boolean;onToggle:()=>void}) {
+  const [thumbnail,setThumbnail] = useState<string | null>(null);
+  useEffect(()=>{
+    let active = true;
+    getVideoThumbnail(video.uri)
+      .then((value)=>{if(active)setThumbnail(value);})
+      .catch(()=>{});
+    return ()=>{active=false;};
+  },[video.id,video.uri]);
+  return <Pressable onPress={onToggle} style={styles.videoRow}>
+    {thumbnail?<Image source={{uri:`data:image/jpeg;base64,${thumbnail}`}} style={styles.videoThumbnail}/>:<View style={styles.videoIcon}><Film size={23} color={c.brand}/></View>}
+    <View style={{flex:1,minWidth:0}}>
+      <Text style={styles.videoName} numberOfLines={1}>{video.filename}</Text>
+      <Text style={styles.videoMeta}>{formatDuration(video.duration)} · {video.width} × {video.height}</Text>
+      <Text style={styles.videoMeta}>{formatBytes(video.fileSize)}</Text>
+    </View>
+    <View style={[styles.videoSelect,selected&&styles.videoSelectActive]}>{selected?<CheckCircle2 size={18} color="#FFFFFF"/>:null}</View>
+  </Pressable>;
+}
+
 function VideoDuplicatePage({videoCount, groups, scanning, hashing, scannedCount, hashingCount, error, permission, onScan, onCancel}:{videoCount:number|null;groups:VideoDuplicateGroup[];scanning:boolean;hashing:boolean;scannedCount:number;hashingCount:number;error:string|null;permission:string;onScan:()=>void;onCancel:()=>void}) {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const toggle = (id:string) => setSelectedIds((current)=>current.includes(id)?current.filter((item)=>item!==id):current.concat(id));
@@ -460,15 +480,7 @@ function VideoDuplicatePage({videoCount, groups, scanning, hashing, scannedCount
         <View style={{flex:1}}><Text style={styles.candidateTitle}>{group.totalCount} 个完全重复视频</Text><Text style={styles.candidateMeta}>{formatBytes(group.fileSize)} / 个 · SHA-256 内容一致</Text></View>
         <View style={styles.confirmedPill}><Text style={styles.confirmedPillText}>内容已确认</Text></View>
       </View>
-      {group.videos.map((video)=><Pressable key={video.id} onPress={()=>toggle(video.id)} style={styles.videoRow}>
-        <View style={styles.videoIcon}><Film size={23} color={c.brand}/></View>
-        <View style={{flex:1,minWidth:0}}>
-          <Text style={styles.videoName} numberOfLines={1}>{video.filename}</Text>
-          <Text style={styles.videoMeta}>{formatDuration(video.duration)} · {video.width} × {video.height}</Text>
-          <Text style={styles.videoMeta}>{formatBytes(video.fileSize)}</Text>
-        </View>
-        <View style={[styles.videoSelect,selectedIds.includes(video.id)&&styles.videoSelectActive]}>{selectedIds.includes(video.id)?<CheckCircle2 size={18} color="#FFFFFF"/>:null}</View>
-      </Pressable>)}
+      {group.videos.map((video)=><VideoDuplicateRow key={video.id} video={video} selected={selectedIds.includes(video.id)} onToggle={()=>toggle(video.id)}/>) }
       <Text style={styles.candidateFoot}>点击选择需要移入回收站的视频；不会自动保留或删除某一份。</Text>
     </View>):<View style={styles.emptyPanel}>
       <View style={styles.emptyArt}><Film size={42} color={c.brand}/></View>
@@ -574,7 +586,8 @@ const styles=StyleSheet.create({
   candidateIntroDesc:{fontSize:11,color:c.secondary,lineHeight:17,marginTop:4},
   candidateCard:{backgroundColor:c.surface,borderRadius:19,padding:14,marginBottom:12,borderWidth:1,borderColor:"#EEF0F4"},
   videoRow:{flexDirection:"row",alignItems:"center",gap:11,paddingVertical:11,borderTopWidth:1,borderTopColor:c.line},
-  videoIcon:{width:54,height:54,borderRadius:14,backgroundColor:c.brandSoft,alignItems:"center",justifyContent:"center"},
+  videoIcon:{width:68,height:58,borderRadius:12,backgroundColor:c.brandSoft,alignItems:"center",justifyContent:"center"},
+  videoThumbnail:{width:68,height:58,borderRadius:12,backgroundColor:c.surfaceMuted},
   videoName:{fontSize:12,fontWeight:"800",color:c.ink},
   videoMeta:{fontSize:10,color:c.secondary,marginTop:4},
   videoSelect:{width:25,height:25,borderRadius:13,borderWidth:1.5,borderColor:c.muted,alignItems:"center",justifyContent:"center"},
