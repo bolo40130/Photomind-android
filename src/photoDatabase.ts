@@ -58,6 +58,21 @@ async function getDatabase() {
         );
         CREATE INDEX IF NOT EXISTS video_hash_failures_retry
           ON video_hash_failures(scan_id, next_retry_at);
+        CREATE TABLE IF NOT EXISTS photo_hash_failures (
+          scan_id TEXT NOT NULL,
+          asset_id TEXT NOT NULL,
+          modification_time INTEGER NOT NULL,
+          file_size INTEGER NOT NULL,
+          width INTEGER NOT NULL,
+          height INTEGER NOT NULL,
+          error_message TEXT NOT NULL,
+          attempts INTEGER NOT NULL DEFAULT 1,
+          next_retry_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL,
+          PRIMARY KEY(scan_id, asset_id)
+        );
+        CREATE INDEX IF NOT EXISTS photo_hash_failures_retry
+          ON photo_hash_failures(scan_id, next_retry_at);
         CREATE TABLE IF NOT EXISTS scan_state (
           state_key TEXT PRIMARY KEY NOT NULL,
           state_value TEXT NOT NULL
@@ -369,19 +384,76 @@ export async function getUnhashedCandidatePhotos(scanId: string, limit = 50) {
           AND q.width = p.width
           AND q.height = p.height
       )
-    ORDER BY p.file_size DESC
+      AND NOT EXISTS (
+        SELECT 1 FROM photo_hash_failures f
+        WHERE f.scan_id=p.last_seen_scan_id AND f.asset_id=p.asset_id
+          AND f.modification_time=p.modification_time AND f.file_size=p.file_size
+          AND f.width=p.width AND f.height=p.height AND f.next_retry_at>?
+      )
+    ORDER BY p.file_size DESC, p.asset_id ASC
     LIMIT ?
-  `, scanId, limit);
+  `, scanId, Date.now(), limit);
 }
 
 export async function saveContentHash(assetId: string, hash: string, scanId: string) {
   const db = await getDatabase();
+  await db.withTransactionAsync(async () => {
+    await db.runAsync(
+      "UPDATE photos SET content_hash = ? WHERE asset_id = ? AND last_seen_scan_id = ?",
+      hash, assetId, scanId
+    );
+    await db.runAsync(
+      "DELETE FROM photo_hash_failures WHERE scan_id=? AND asset_id=?",
+      scanId, assetId
+    );
+  });
+}
+
+export async function savePhotoHashFailure(
+  photo: { id: string; modificationTime: number; fileSize: number; width: number; height: number },
+  scanId: string,
+  error: unknown
+) {
+  const db = await getDatabase();
+  const previous = await db.getFirstAsync<{ attempts: number }>(
+    `SELECT attempts FROM photo_hash_failures
+     WHERE scan_id=? AND asset_id=? AND modification_time=? AND file_size=?
+       AND width=? AND height=?`,
+    scanId, photo.id, photo.modificationTime, photo.fileSize, photo.width, photo.height
+  );
+  const attempts = (previous?.attempts ?? 0) + 1;
+  const delayMs = attempts === 1 ? 60_000 : attempts === 2 ? 5 * 60_000
+    : attempts === 3 ? 30 * 60_000 : 6 * 60 * 60 * 1000;
+  const message = error instanceof Error ? error.message.slice(0, 500) : String(error).slice(0, 500);
   await db.runAsync(
-    "UPDATE photos SET content_hash = ? WHERE asset_id = ? AND last_seen_scan_id = ?",
-    hash,
-    assetId,
+    `INSERT INTO photo_hash_failures (
+      scan_id,asset_id,modification_time,file_size,width,height,error_message,
+      attempts,next_retry_at,updated_at
+    ) VALUES (?,?,?,?,?,?,?,?,?,?)
+    ON CONFLICT(scan_id,asset_id) DO UPDATE SET
+      modification_time=excluded.modification_time,file_size=excluded.file_size,
+      width=excluded.width,height=excluded.height,error_message=excluded.error_message,
+      attempts=excluded.attempts,next_retry_at=excluded.next_retry_at,updated_at=excluded.updated_at`,
+    scanId, photo.id, photo.modificationTime, photo.fileSize, photo.width, photo.height,
+    message, attempts, Date.now()+delayMs, Date.now()
+  );
+}
+
+export async function getPhotoHashFailureCount(scanId: string): Promise<number> {
+  const db = await getDatabase();
+  const row = await db.getFirstAsync<{ count: number }>(
+    `SELECT COUNT(*) AS count FROM photo_hash_failures f
+     INNER JOIN photos p ON p.asset_id=f.asset_id
+       AND p.last_seen_scan_id=f.scan_id
+       AND p.modification_time=f.modification_time
+       AND p.file_size=f.file_size AND p.width=f.width AND p.height=f.height
+     WHERE f.scan_id=?
+       AND EXISTS (SELECT 1 FROM photos peer WHERE peer.last_seen_scan_id=p.last_seen_scan_id
+         AND peer.file_size=p.file_size AND peer.width=p.width AND peer.height=p.height
+         AND peer.asset_id!=p.asset_id)`,
     scanId
   );
+  return row?.count ?? 0;
 }
 
 export async function getUnhashedPerceptualPhotos(scanId: string, limit = 30) {
