@@ -111,9 +111,9 @@ function formatBurstDuration(startTime:number,endTime:number) {
   return (startTime > 100_000_000_000 ? elapsed / 1000 : elapsed).toFixed(1);
 }
 
-function BurstPage({groups, similarityGroups, visualAnalyzing, visualProgress, visualError, selectedIds, onToggleSelected, onClearSelection, onMoveToTrash, onAnalyze, onCancelAnalyze, onScan}:{groups:BurstCandidateGroup[];similarityGroups:PerceptualCandidateGroup[];visualAnalyzing:boolean;visualProgress:number;visualError:string|null;selectedIds:string[];onToggleSelected:(id:string)=>void;onClearSelection:()=>void;onMoveToTrash:()=>void;onAnalyze:()=>void;onCancelAnalyze:()=>void;onScan:()=>void}) {
+function BurstPage({groups, similarityGroups, visualAnalyzing, visualProgress, visualError, selectedIds, onToggleSelected, onClearSelection, onMoveToTrash, onAnalyze, onCancelAnalyze, onScan, onLoadMore}:{groups:BurstCandidateGroup[];similarityGroups:PerceptualCandidateGroup[];visualAnalyzing:boolean;visualProgress:number;visualError:string|null;selectedIds:string[];onToggleSelected:(id:string)=>void;onClearSelection:()=>void;onMoveToTrash:()=>void;onAnalyze:()=>void;onCancelAnalyze:()=>void;onScan:()=>void;onLoadMore:(groupKey:string)=>Promise<void>}) {
   const [selectedPhoto, setSelectedPhoto] = useState<MetadataCandidatePhoto | null>(null);
-  const [compareGroup, setCompareGroup] = useState<PerceptualCandidateGroup | null>(null);
+  const [compareGroup, setCompareGroup] = useState<PerceptualCandidateGroup | null>(null);\n  const [loadingMoreKey, setLoadingMoreKey] = useState<string | null>(null);
   return <ScrollView contentContainerStyle={styles.content}>
     <Header title="相似照片" subtitle="视觉相似建议与时间线索分开展示，逐组检查"/>
     <View style={styles.visualAnalysisCard}>
@@ -162,7 +162,23 @@ function BurstPage({groups, similarityGroups, visualAnalyzing, visualProgress, v
             </Pressable>
           </View>)}
         </ScrollView>
-        <Text style={styles.candidateFoot}>视觉相似候选 · 不是完全重复结论，请逐张检查{group.totalCount > group.photos.length ? `；当前加载前 ${group.photos.length} 张供预览和选择` : ""}</Text>
+        <Text style={styles.candidateFoot}>视觉相似候选 · 不是完全重复结论，请逐张检查；已加载 {group.photos.length} / {group.totalCount} 张</Text>
+        {group.photos.length < group.totalCount ? <Pressable
+          disabled={loadingMoreKey === group.key}
+          onPress={async () => {
+            setLoadingMoreKey(group.key);
+            try {
+              await onLoadMore(group.key);
+            } catch {
+              Alert.alert("暂时无法加载", "读取更多照片失败，请稍后重试。");
+            } finally {
+              setLoadingMoreKey(null);
+            }
+          }}
+          style={[styles.visualActionButton, loadingMoreKey === group.key && {opacity:0.55}]}
+        >
+          <Text style={styles.visualActionText}>{loadingMoreKey === group.key ? "正在加载…" : `加载更多（剩余 ${group.totalCount - group.photos.length} 张）`}</Text>
+        </Pressable> : null}
       </View>)}
       {groups.map((group)=><View key={group.key} style={styles.candidateCard}>
         <View style={styles.candidateHeader}>
@@ -228,7 +244,7 @@ function BurstPage({groups, similarityGroups, visualAnalyzing, visualProgress, v
   </ScrollView>;
 }
 
-function CategoryPage({similar, candidateGroups, exactDuplicateGroups, burstGroups, similarityGroups, visualAnalyzing, visualProgress, visualError, onAnalyze, onCancelAnalyze, onScan}:{similar:boolean;candidateGroups:MetadataCandidateGroup[];exactDuplicateGroups:MetadataCandidateGroup[];burstGroups:BurstCandidateGroup[];similarityGroups:PerceptualCandidateGroup[];visualAnalyzing:boolean;visualProgress:number;visualError:string|null;onAnalyze:()=>void;onCancelAnalyze:()=>void;onScan:()=>void}) {
+function CategoryPage({similar, candidateGroups, exactDuplicateGroups, burstGroups, similarityGroups, visualAnalyzing, visualProgress, visualError, onAnalyze, onCancelAnalyze, onScan, onLoadMore}:{similar:boolean;candidateGroups:MetadataCandidateGroup[];exactDuplicateGroups:MetadataCandidateGroup[];burstGroups:BurstCandidateGroup[];similarityGroups:PerceptualCandidateGroup[];visualAnalyzing:boolean;visualProgress:number;visualError:string|null;onAnalyze:()=>void;onCancelAnalyze:()=>void;onScan:()=>void;onLoadMore:(groupKey:string)=>Promise<void>}) {
   const [selectedPhoto, setSelectedPhoto] = useState<MetadataCandidatePhoto | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const toggleSelected = (id:string) => setSelectedIds((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
@@ -266,7 +282,7 @@ function CategoryPage({similar, candidateGroups, exactDuplicateGroups, burstGrou
       }}
     ]);
   };
-  if (similar) return <BurstPage groups={burstGroups} similarityGroups={similarityGroups} visualAnalyzing={visualAnalyzing} visualProgress={visualProgress} visualError={visualError} selectedIds={selectedIds} onToggleSelected={toggleSelected} onClearSelection={()=>setSelectedIds([])} onMoveToTrash={confirmTrash} onAnalyze={onAnalyze} onCancelAnalyze={onCancelAnalyze} onScan={onScan}/>;
+  if (similar) return <BurstPage groups={burstGroups} similarityGroups={similarityGroups} visualAnalyzing={visualAnalyzing} visualProgress={visualProgress} visualError={visualError} selectedIds={selectedIds} onToggleSelected={toggleSelected} onClearSelection={()=>setSelectedIds([])} onMoveToTrash={confirmTrash} onAnalyze={onAnalyze} onCancelAnalyze={onCancelAnalyze} onScan={onScan} onLoadMore={onLoadMore}/>;
   const hasResults = !similar && (candidateGroups.length > 0 || exactDuplicateGroups.length > 0);
   return <ScrollView contentContainerStyle={styles.content}>
     <Header title={similar?"相似照片":"重复照片"} subtitle={similar?"挑选最满意的一张，整理相似与连拍照片":"先筛选疑似重复项，再进行内容校验"}/>
@@ -383,7 +399,7 @@ export default function App() {
   return <SafeAreaView style={styles.safe} edges={["top","left","right"]}>
     <StatusBar barStyle="dark-content" backgroundColor={c.background}/>
     <View style={{flex:1}}>
-      {tab==="首页"?<Home navigate={setTab} photoCount={library.totalCount} candidateGroupCount={library.candidateGroups.length} exactDuplicateGroupCount={library.exactDuplicateGroups.length} burstGroupCount={library.burstGroups.length} similarityGroupCount={library.similarityGroups.length} hashing={library.hashing} hashingCount={library.hashingCount} photos={library.photos} scanning={library.scanning} scannedCount={library.scannedCount} error={library.error} permission={library.permission} onScan={library.scan} onCancel={library.cancelScan}/>:tab==="重复照片"?<CategoryPage similar={false} candidateGroups={library.candidateGroups} exactDuplicateGroups={library.exactDuplicateGroups} burstGroups={library.burstGroups} similarityGroups={library.similarityGroups} visualAnalyzing={library.visualAnalyzing} visualProgress={library.visualProgress} visualError={library.visualError} onAnalyze={library.analyzeVisualSimilarity} onCancelAnalyze={library.cancelVisualAnalysis} onScan={library.scan}/>:tab==="相似照片"?<CategoryPage similar={true} candidateGroups={[]} exactDuplicateGroups={[]} burstGroups={library.burstGroups} similarityGroups={library.similarityGroups} visualAnalyzing={library.visualAnalyzing} visualProgress={library.visualProgress} visualError={library.visualError} onAnalyze={library.analyzeVisualSimilarity} onCancelAnalyze={library.cancelVisualAnalysis} onScan={library.scan}/>:<SettingsPage/>}
+      {tab==="首页"?<Home navigate={setTab} photoCount={library.totalCount} candidateGroupCount={library.candidateGroups.length} exactDuplicateGroupCount={library.exactDuplicateGroups.length} burstGroupCount={library.burstGroups.length} similarityGroupCount={library.similarityGroups.length} hashing={library.hashing} hashingCount={library.hashingCount} photos={library.photos} scanning={library.scanning} scannedCount={library.scannedCount} error={library.error} permission={library.permission} onScan={library.scan} onCancel={library.cancelScan}/>:tab==="重复照片"?<CategoryPage similar={false} candidateGroups={library.candidateGroups} exactDuplicateGroups={library.exactDuplicateGroups} burstGroups={library.burstGroups} similarityGroups={library.similarityGroups} visualAnalyzing={library.visualAnalyzing} visualProgress={library.visualProgress} visualError={library.visualError} onLoadMore={library.loadMoreSimilarityPhotos} onAnalyze={library.analyzeVisualSimilarity} onCancelAnalyze={library.cancelVisualAnalysis} onScan={library.scan}/>:tab==="相似照片"?<CategoryPage similar={true} candidateGroups={[]} exactDuplicateGroups={[]} burstGroups={library.burstGroups} similarityGroups={library.similarityGroups} visualAnalyzing={library.visualAnalyzing} visualProgress={library.visualProgress} visualError={library.visualError} onAnalyze={library.analyzeVisualSimilarity} onCancelAnalyze={library.cancelVisualAnalysis} onScan={library.scan}/>:<SettingsPage/>}
     </View>
     <View style={styles.tabBar}>{tabs.map(t=><Pressable key={t.name} onPress={()=>setTab(t.name)} style={styles.tabItem}>
       <View style={[styles.tabIcon,tab===t.name&&styles.tabIconActive]}>{React.cloneElement(t.icon as React.ReactElement,{color:tab===t.name?c.brand:c.muted})}</View>
