@@ -5,6 +5,7 @@ import {
   getBurstCandidateGroups,
   getExactDuplicateGroups,
   getLastCompletedScanId,
+  getIndexedPhotoMetadata,
   getInterruptedScan,
   beginOrResumeScan,
   saveScanCheckpoint,
@@ -168,15 +169,24 @@ export function usePhotoLibrary() {
         });
         if (scanRun.current !== runId) break;
 
+        const indexedRows = await getIndexedPhotoMetadata(page.assets.map((asset) => asset.id));
+        const indexedById = new Map(indexedRows.map((row) => [row.id, row]));
         const batch = page.assets.map((asset) => {
-          let fileSize: number | undefined;
-          let modificationTime = asset.modificationTime;
-          try {
-            const localFile = new File(asset.uri);
-            if (localFile.exists && localFile.size > 0) fileSize = localFile.size;
-            if (localFile.modificationTime !== null) modificationTime = localFile.modificationTime;
-          } catch {
-            // Keep the asset in the index even if its size cannot be read right now.
+          const known = indexedById.get(asset.id);
+          const unchanged = known !== undefined
+            && known.modificationTime === asset.modificationTime
+            && known.width === asset.width
+            && known.height === asset.height;
+          let fileSize: number | undefined = unchanged && known.fileSize !== null
+            ? known.fileSize
+            : undefined;
+          if (!unchanged || known?.fileSize === null) {
+            try {
+              const localFile = new File(asset.uri);
+              if (localFile.exists && localFile.size > 0) fileSize = localFile.size;
+            } catch {
+              // Keep the asset in the index even if its size cannot be read right now.
+            }
           }
           return {
             id: asset.id,
@@ -185,7 +195,8 @@ export function usePhotoLibrary() {
             width: asset.width,
             height: asset.height,
             creationTime: asset.creationTime,
-            modificationTime,
+            // Use the stable MediaLibrary timestamp consistently for change detection.
+            modificationTime: asset.modificationTime,
             fileSize
           };
         });
