@@ -71,3 +71,7 @@ For native Android development, run `npx expo prebuild --platform android` follo
 ### Interrupted scan recovery
 
 Active scan IDs and per-page progress are persisted in SQLite. After cancellation or process death, the next manual scan safely restarts pagination from the first page using the same scan ID, preserving hashes for unchanged assets. The previous completed index remains intact until a full enumeration and stale-row reconciliation finish. See [docs/SCAN_RECOVERY.md](docs/SCAN_RECOVERY.md).
+
+### Incremental metadata reads
+
+During each paged enumeration, PhotoMind looks up existing rows for the current page before touching file metadata. If MediaLibrary's modification timestamp and dimensions match the indexed row, the scanner reuses the known file size and skips constructing a File handle for a redundant stat call. New or changed assets (and rows whose file size is still unknown) are statted locally. The stable MediaLibrary modification timestamp is stored consistently for future comparisons. The full MediaLibrary enumeration remains necessary for safe stale-row reconciliation; this optimization reduces repeated file metadata I/O, not the number of assets enumerated.
