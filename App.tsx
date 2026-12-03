@@ -331,6 +331,9 @@ function CategoryPage({similar, candidateGroups, exactDuplicateGroups, burstGrou
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.candidatePhotos}>
           {group.photos.map((photo)=><View key={photo.id} style={styles.selectablePhoto}>
             <Pressable onPress={()=>setSelectedPhoto(photo)}><Image source={{uri:photo.uri}} style={styles.candidateThumb}/></Pressable>
+            <Pressable onPress={()=>toggleSelected(photo.id)} style={[styles.photoSelectButton,selectedIds.includes(photo.id)&&styles.photoSelectButtonActive]}>
+              <CheckCircle2 size={20} color={selectedIds.includes(photo.id)?c.brand:"#FFFFFF"} fill={selectedIds.includes(photo.id)?"#FFFFFF":"transparent"}/>
+            </Pressable>
           </View>)}
         </ScrollView>
         <Text style={styles.candidateFoot}>SHA-256 内容哈希一致 · 当前预览 {group.photos.length} / {group.totalCount} 张 · 仅供检查，尚未删除</Text>
@@ -347,9 +350,6 @@ function CategoryPage({similar, candidateGroups, exactDuplicateGroups, burstGrou
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.candidatePhotos}>
           {group.photos.map((photo)=><View key={photo.id} style={styles.selectablePhoto}>
             <Pressable onPress={()=>setSelectedPhoto(photo)}><Image source={{uri:photo.uri}} style={styles.candidateThumb}/></Pressable>
-            <Pressable onPress={()=>toggleSelected(photo.id)} style={[styles.photoSelectButton,selectedIds.includes(photo.id)&&styles.photoSelectButtonActive]}>
-              <CheckCircle2 size={20} color={selectedIds.includes(photo.id)?c.brand:"#FFFFFF"} fill={selectedIds.includes(photo.id)?"#FFFFFF":"transparent"}/>
-            </Pressable>
           </View>)}
         </ScrollView>
         <Text style={styles.candidateFoot}>仅文件大小与像素尺寸相同 · 当前预览 {group.photos.length} / {group.totalCount} 张 · 内容未确认，不可作为删除依据</Text>
