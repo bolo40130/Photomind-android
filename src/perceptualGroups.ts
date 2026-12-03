@@ -1,12 +1,13 @@
-import type { MetadataCandidatePhoto } from "./photoDatabase";
-
-export type PerceptualPhoto = MetadataCandidatePhoto & {
+export type PerceptualPhoto = {
+  id: string;
+  creationTime: number;
   perceptualHash: string;
 };
 
-export type PerceptualCandidateGroup = {
+export type PerceptualGroupReference = {
   key: string;
-  photos: MetadataCandidatePhoto[];
+  photoIds: string[];
+  totalCount: number;
   maxRepresentativeDistance: number;
 };
 
@@ -67,7 +68,7 @@ export function buildPerceptualGroups(
   photos: PerceptualPhoto[],
   threshold = 8,
   maxGroups = 200
-): PerceptualCandidateGroup[] {
+): PerceptualGroupReference[] {
   if (photos.length < 2) return [];
 
   let root: HashNode | null = null;
@@ -80,7 +81,7 @@ export function buildPerceptualGroups(
   if (!root) return [];
 
   const assigned = new Set<number>();
-  const groups: PerceptualCandidateGroup[] = [];
+  const groups: PerceptualGroupReference[] = [];
 
   for (let index = 0; index < photos.length; index += 1) {
     if (assigned.has(index)) continue;
@@ -108,21 +109,24 @@ export function buildPerceptualGroups(
     const orderedIndices = Array.from(memberIndices).sort(
       (left, right) => photos[right].creationTime - photos[left].creationTime
     );
-    const members = orderedIndices.map((memberIndex) => photos[memberIndex]);
-    const maxRepresentativeDistance = members.reduce(
-      (maximum, photo) => Math.max(maximum, hammingDistance(representativeHash, photo.perceptualHash)),
+    const maxRepresentativeDistance = orderedIndices.reduce(
+      (maximum, memberIndex) => Math.max(
+        maximum,
+        hammingDistance(representativeHash, photos[memberIndex].perceptualHash)
+      ),
       0
     );
 
     for (const memberIndex of orderedIndices) assigned.add(memberIndex);
     groups.push({
       key: `phash-${representative.id}`,
-      photos: members.map(({ perceptualHash: _hash, ...photo }) => photo),
+      photoIds: orderedIndices.map((memberIndex) => photos[memberIndex].id),
+      totalCount: orderedIndices.length,
       maxRepresentativeDistance
     });
   }
 
   return groups
-    .sort((left, right) => right.photos.length - left.photos.length)
+    .sort((left, right) => right.totalCount - left.totalCount)
     .slice(0, maxGroups);
 }
