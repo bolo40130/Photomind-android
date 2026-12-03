@@ -17,7 +17,7 @@ The implementation processes one URI per native call. It does not upload images 
 ## Important boundaries
 
 - A perceptual hash is a similarity fingerprint, not proof of identity.
-- Similarity grouping currently uses a default Hamming-distance threshold of 8 and BK-tree candidate lookup; the threshold and transitive grouping behavior need validation against a representative library.
+- Similarity grouping currently uses a default Hamming-distance threshold of 8 and BK-tree candidate lookup. Greedy representative-centred groups limit every member to the representative radius, avoiding long transitive chains; the threshold still needs validation against a representative library.
 - EXIF orientation values are normalized in code. Robustness checks for screenshots, crops, rotations, panoramas and edited copies remain open items.
 - Native module integration requires an Android development/production build. Expo Go does not contain this app-specific native module.
 - No build, test, or device validation has been run during this intermediate phase, per project instructions.
