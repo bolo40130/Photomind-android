@@ -8,6 +8,7 @@ type TrashResult = {
 type PhotoFeaturesNativeModule = {
   computePerceptualHash(uri: string): Promise<string>;
   computeSha256(uri: string): Promise<string>;
+  getVideoThumbnail(uri: string): Promise<string>;
   moveAssetsToTrash(assetIds: string[]): Promise<TrashResult>;
   moveVideoAssetsToTrash(assetIds: string[]): Promise<TrashResult>;
   isSystemTrashAvailable(): boolean;
@@ -61,4 +62,12 @@ export async function moveVideoAssetsToTrash(assetIds: string[]): Promise<TrashR
     throw new Error("当前安装包尚未包含系统回收站模块，请使用新版 Android 安装包。");
   }
   return nativeModule.moveVideoAssetsToTrash(assetIds);
+}
+
+export async function getVideoThumbnail(uri: string): Promise<string> {
+  if (!uri) throw new Error("A local video URI is required.");
+  if (!nativeModule) {
+    throw new Error("当前安装包尚未包含本地视频缩略图模块，请使用新版 Android 安装包。");
+  }
+  return nativeModule.getVideoThumbnail(uri);
 }
