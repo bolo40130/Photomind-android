@@ -249,7 +249,7 @@ class PhotoFeaturesModule : Module() {
     val uri = Uri.parse(uriString)
     val digest = MessageDigest.getInstance("SHA-256")
     val stream = context.contentResolver.openInputStream(uri)
-      ?: throw IllegalArgumentException("Unable to open the selected photo for hashing.")
+      ?: throw IllegalArgumentException("Unable to open the selected media item for hashing.")
 
     stream.use { input ->
       val buffer = ByteArray(64 * 1024)
