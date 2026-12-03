@@ -94,6 +94,7 @@ export function usePhotoLibrary() {
   const [visualError, setVisualError] = useState<string | null>(null);
   const [activeScanId, setActiveScanId] = useState<string | null>(null);
   const scanRun = useRef(0);
+  const recoveryReady = useRef(false);
   const visualRun = useRef(0);
   const duplicatePageRequests = useRef(new Set<string>());
 
@@ -159,6 +160,8 @@ export function usePhotoLibrary() {
     };
     restoreIndex().catch(() => {
       // A missing or unavailable local index must not block app startup.
+    }).finally(() => {
+      if (active) recoveryReady.current = true;
     });
     return () => { active = false; };
   }, []);
@@ -172,6 +175,10 @@ export function usePhotoLibrary() {
   }, []);
 
   const scan = useCallback(async () => {
+    if (!recoveryReady.current) {
+      setError("正在恢复上次的照片索引，请稍后再开始新扫描。");
+      return;
+    }
     const runId = ++scanRun.current;
     visualRun.current += 1;
     setVisualAnalyzing(false);
@@ -283,6 +290,8 @@ export function usePhotoLibrary() {
         if (response.accessPrivileges !== "limited" && !hasDetachedExternalVolumes()) {
           await removeStaleIndexedPhotos(scanId);
         }
+        // Cancellation during stale-row reconciliation must not promote a partial generation.
+        if (scanRun.current !== runId) break;
         // Persist the hash-stage checkpoint before marking enumeration complete.
         // Startup can then resume hashing without requiring another full library scan.
         await setPendingPhotoHashScanId(scanId);
