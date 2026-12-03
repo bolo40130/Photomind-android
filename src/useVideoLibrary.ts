@@ -5,6 +5,7 @@ import {
   getExactDuplicateVideoGroups,
   getMoreDuplicateVideoItems,
   getIndexedVideoMetadata,
+  getIndexedVideoCount,
   getLastCompletedVideoScanId,
   getUnhashedVideoCandidates,
   removeStaleIndexedVideos,
@@ -42,10 +43,15 @@ export function useVideoLibrary() {
     getLastCompletedVideoScanId()
       .then(async (scanId) => {
         if (!scanId) return;
-        const groups = await getExactDuplicateVideoGroups(scanId);
+        const [groups, count] = await Promise.all([
+          getExactDuplicateVideoGroups(scanId),
+          getIndexedVideoCount(scanId)
+        ]);
         if (active) {
           setActiveScanId(scanId);
           setDuplicateGroups(groups);
+          setTotalCount(count);
+          setScannedCount(count);
         }
       })
       .catch(() => {
