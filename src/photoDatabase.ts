@@ -303,7 +303,23 @@ export async function removePhotosFromIndex(assetIds: string[]) {
 
 export async function removeStaleIndexedPhotos(scanId: string) {
   const db = await getDatabase();
-  await db.runAsync("DELETE FROM photos WHERE last_seen_scan_id IS NULL OR last_seen_scan_id != ?", scanId);
+  await db.withTransactionAsync(async () => {
+    await db.runAsync("DELETE FROM photos WHERE last_seen_scan_id IS NULL OR last_seen_scan_id != ?", scanId);
+    // Keep retry metadata only for assets still present in the completed generation.
+    await db.runAsync(
+      `DELETE FROM photo_hash_failures
+       WHERE scan_id != ? OR NOT EXISTS (
+         SELECT 1 FROM photos p
+         WHERE p.asset_id=photo_hash_failures.asset_id
+           AND p.last_seen_scan_id=photo_hash_failures.scan_id
+           AND p.modification_time=photo_hash_failures.modification_time
+           AND p.file_size=photo_hash_failures.file_size
+           AND p.width=photo_hash_failures.width
+           AND p.height=photo_hash_failures.height
+       )`,
+      scanId
+    );
+  });
 }
 
 export type InterruptedScan = { scanId: string; scannedCount: number };
