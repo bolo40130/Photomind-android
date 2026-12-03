@@ -221,7 +221,7 @@ export function useVideoLibrary() {
         });
         if (scanRun.current !== runId) break;
 
-        const indexedRows = await getIndexedVideoMetadata(page.assets.map((asset) => asset.id));
+        const indexedRows = await getIndexedVideoMetadata(page.assets.map((asset) => `${asset.id}::${asset.uri}`));
         const indexedById = new Map(indexedRows.map((row) => [row.id, row]));
         const batch: LocalVideoRecord[] = await Promise.all(page.assets.map(async (asset) => {
           const known = indexedById.get(asset.id);
@@ -251,7 +251,7 @@ export function useVideoLibrary() {
             }
           }
           return {
-            id: asset.id,
+            id: `${asset.id}::${asset.uri}`,
             uri: asset.uri,
             filename: asset.filename,
             width: asset.width,
