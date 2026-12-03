@@ -170,10 +170,9 @@ export function useVideoLibrary() {
       // generation; otherwise its ID could point at a partially overwritten index.
       await beginVideoScanBackup();
       if (scanRun.current !== runId) return;
-      const previousPendingScanId = await getPendingVideoHashScanId();
-      if (previousPendingScanId) {
-        await clearPendingVideoHashScanId(previousPendingScanId);
-      }
+      // Keep any previous pending generation marker until the new enumeration
+      // reaches its own checkpoint. Startup uses that distinction to roll back
+      // a partially written scan instead of mistaking it for a completed one.
       if (scanRun.current !== runId) return;
 
       const current = await MediaLibrary.getPermissionsAsync(false, ["video"]);
