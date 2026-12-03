@@ -3,6 +3,7 @@ import * as MediaLibrary from "expo-media-library";
 import { File } from "expo-file-system";
 import {
   getExactDuplicateVideoGroups,
+  getMoreDuplicateVideoItems,
   getIndexedVideoMetadata,
   getLastCompletedVideoScanId,
   getUnhashedVideoCandidates,
@@ -58,6 +59,20 @@ export function useVideoLibrary() {
     setScanning(false);
     setHashing(false);
   }, []);
+
+  const loadMoreDuplicateVideos = useCallback(async (groupKey: string) => {
+    const group = duplicateGroups.find((item) => item.key === groupKey);
+    if (!group || group.videos.length >= group.totalCount) return;
+    const scanId = activeScanId ?? await getLastCompletedVideoScanId();
+    if (!scanId) return;
+    const next = await getMoreDuplicateVideoItems(scanId, groupKey, group.videos.length, 24);
+    if (next.length === 0) return;
+    setDuplicateGroups((current) => current.map((item) => {
+      if (item.key !== groupKey) return item;
+      const known = new Set(item.videos.map((video) => video.id));
+      return {...item,videos:item.videos.concat(next.filter((video)=>!known.has(video.id)))};
+    }));
+  }, [activeScanId, duplicateGroups]);
 
   const scan = useCallback(async () => {
     const runId = ++scanRun.current;
@@ -208,6 +223,7 @@ export function useVideoLibrary() {
     hashingCount,
     error,
     duplicateGroups,
+    loadMoreDuplicateVideos,
     activeScanId,
     scan,
     cancelScan
