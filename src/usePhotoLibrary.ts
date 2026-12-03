@@ -178,7 +178,7 @@ export function usePhotoLibrary() {
         const indexedRows = await getIndexedPhotoMetadata(page.assets.map((asset) => `${asset.id}::${asset.uri}`));
         const indexedById = new Map(indexedRows.map((row) => [row.id, row]));
         const batch = page.assets.map((asset) => {
-          const known = indexedById.get(asset.id);
+          const known = indexedById.get(`${asset.id}::${asset.uri}`);
           const unchanged = known !== undefined
             && known.modificationTime === asset.modificationTime
             && known.width === asset.width
