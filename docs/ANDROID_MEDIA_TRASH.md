@@ -68,3 +68,8 @@ The Activity-result Promise is held only by the active native module instance; i
 The app is currently pinned to Expo SDK 54 / expo-media-library 18.1.x and uses the legacy `getAssetsAsync` API. On Android this API exposes a numeric MediaStore ID and a `file://` asset URI; the newer `getAssetContentUriAsync` migration helper is not assumed to exist in this SDK line. The database key therefore combines the numeric ID with the original file URI. Hashing and file-size reads continue using the original file URI, while the native trash resolver uses the pair to locate exactly one matching row on one currently mounted MediaStore volume.
 
 If a storage volume is disconnected or the media has moved, the resolver fails closed. It does not choose another row merely because its numeric ID matches.
+
+
+## Detached external-volume index retention
+
+Android exposes both currently mounted external volume names and recently mounted volume names. Before a full-permission scan prunes rows not seen in the current generation, PhotoMind checks whether a previously used external volume is currently detached. If so, it skips global stale-row pruning for that scan. The current generation still contains only assets actually visible in the current scan, so inaccessible rows are not presented as current duplicate results; their cached rows are retained for a later remount and re-scan. Once all known volumes are mounted again, normal stale-row reconciliation resumes. This avoids treating an SD-card disconnection as proof that its media was deleted.
