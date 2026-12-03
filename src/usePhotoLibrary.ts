@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import * as MediaLibrary from "expo-media-library";
 import { File } from "expo-file-system";
 import {
-  getBurstCandidateGroups,
   getExactDuplicateGroups,
   getDuplicateGroupPhotosPage,
   getLastCompletedScanId,
@@ -22,7 +21,6 @@ import {
   savePerceptualHash,
   savePhotoBatch,
   setLastCompletedScanId,
-  type BurstCandidateGroup,
   type MetadataCandidateGroup
 } from "./photoDatabase";
 import { computePerceptualHash, computeSha256, isPerceptualHashAvailable, isSha256Available } from "../modules/photo-features/src";
@@ -84,7 +82,6 @@ export function usePhotoLibrary() {
   const [error, setError] = useState<string | null>(null);
   const [candidateGroups, setCandidateGroups] = useState<MetadataCandidateGroup[]>([]);
   const [exactDuplicateGroups, setExactDuplicateGroups] = useState<MetadataCandidateGroup[]>([]);
-  const [burstGroups, setBurstGroups] = useState<BurstCandidateGroup[]>([]);
   const [similarityGroups, setSimilarityGroups] = useState<PerceptualCandidateGroup[]>([]);
   const [visualAnalyzing, setVisualAnalyzing] = useState(false);
   const [visualProgress, setVisualProgress] = useState(0);
@@ -99,16 +96,14 @@ export function usePhotoLibrary() {
     getLastCompletedScanId()
       .then(async (scanId) => {
         if (!scanId) return;
-        const [candidates, exact, bursts] = await Promise.all([
+        const [candidates, exact] = await Promise.all([
           getMetadataDuplicateCandidates(scanId),
-          getExactDuplicateGroups(scanId),
-          getBurstCandidateGroups(scanId)
+          getExactDuplicateGroups(scanId)
         ]);
         if (active) {
           setActiveScanId(scanId);
           setCandidateGroups(candidates);
           setExactDuplicateGroups(exact);
-          setBurstGroups(bursts);
         }
       })
       .catch(() => {
@@ -237,14 +232,12 @@ export function usePhotoLibrary() {
         }
         await setLastCompletedScanId(scanId);
         setActiveScanId(scanId);
-        const [initialCandidates, initialExact, initialBursts] = await Promise.all([
+        const [initialCandidates, initialExact] = await Promise.all([
           getMetadataDuplicateCandidates(scanId),
-          getExactDuplicateGroups(scanId),
-          getBurstCandidateGroups(scanId)
+          getExactDuplicateGroups(scanId)
         ]);
         setCandidateGroups(initialCandidates);
         setExactDuplicateGroups(initialExact);
-        setBurstGroups(initialBursts);
 
         setHashing(true);
         let processed = 0;
@@ -274,14 +267,12 @@ export function usePhotoLibrary() {
         }
 
         if (scanRun.current === runId) {
-          const [candidates, exact, bursts] = await Promise.all([
+          const [candidates, exact] = await Promise.all([
             getMetadataDuplicateCandidates(scanId),
-            getExactDuplicateGroups(scanId),
-            getBurstCandidateGroups(scanId)
+            getExactDuplicateGroups(scanId)
           ]);
           setCandidateGroups(candidates);
           setExactDuplicateGroups(exact);
-          setBurstGroups(bursts);
         }
       }
     } catch (e) {
@@ -323,17 +314,8 @@ export function usePhotoLibrary() {
           photos: item.photos.concat(orderedPhotos.filter((photo) => !existingIds.has(photo.id)))
         };
       }));
-    } else {
-      setBurstGroups((current) => current.map((item) => {
-        if (item.key !== groupKey) return item;
-        const existingIds = new Set(item.photos.map((photo) => photo.id));
-        return {
-          ...item,
-          photos: item.photos.concat(orderedPhotos.filter((photo) => !existingIds.has(photo.id)))
-        };
-      }));
     }
-  }, [similarityGroups, burstGroups]);
+  }, [similarityGroups]);
 
   const loadMoreDuplicatePhotos = useCallback(async (groupKey: string, kind: "exact" | "candidate") => {
     const requestKey = `${kind}:${groupKey}`;
@@ -441,7 +423,7 @@ export function usePhotoLibrary() {
 
   return {
     permission, photos, totalCount, scannedCount, scanning, hashing, hashingCount,
-    error, candidateGroups, exactDuplicateGroups, burstGroups, similarityGroups,
+    error, candidateGroups, exactDuplicateGroups, similarityGroups,
     visualAnalyzing, visualProgress, visualError, analyzeVisualSimilarity, cancelVisualAnalysis, loadMoreSimilarityPhotos, loadMoreDuplicatePhotos,
     activeScanId, scan, cancelScan
   };
