@@ -30,7 +30,7 @@ On the next app launch:
 - Each successful digest is committed immediately, so a process death does not discard already completed hashes.
 - The pending marker is removed only after the candidate queue is empty and the generation is promoted to the last completed video scan.
 - A per-file read/hash error, missing native SHA-256 module, or user cancellation leaves the generation unpromoted and the pending marker intact.
-- Starting a deliberate fresh video scan clears an older pending marker first, because a new scan reuses the same asset rows and can supersede that older generation.
+- A deliberate fresh scan preserves the older pending marker until the new generation reaches its own checkpoint; this lets startup distinguish an interrupted enumeration from a fully indexed generation.
 
 This recovery covers the hash stage after full video enumeration. If the app is terminated while MediaLibrary pages are still being enumerated, the next manual scan must enumerate the accessible library again from the first page; MediaLibrary cursors are not treated as durable restart tokens.
 
