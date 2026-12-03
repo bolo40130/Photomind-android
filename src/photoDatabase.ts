@@ -784,3 +784,15 @@ export async function setLastCompletedVideoScanId(scanId:string) {
   const db=await getDatabase();
   await db.runAsync("INSERT INTO scan_state(state_key,state_value) VALUES('last_completed_video_scan_id',?) ON CONFLICT(state_key) DO UPDATE SET state_value=excluded.state_value",scanId);
 }
+
+
+export async function removeVideosFromIndex(assetIds: string[]) {
+  const uniqueIds = Array.from(new Set(assetIds.filter((id) => typeof id === "string" && id.length > 0)));
+  if (uniqueIds.length === 0) return;
+  const db = await getDatabase();
+  for (let offset = 0; offset < uniqueIds.length; offset += 400) {
+    const batch = uniqueIds.slice(offset, offset + 400);
+    const placeholders = batch.map(() => "?").join(",");
+    await db.runAsync(`DELETE FROM videos WHERE asset_id IN (${placeholders})`, ...batch);
+  }
+}
