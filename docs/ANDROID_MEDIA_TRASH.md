@@ -56,3 +56,8 @@ Trash requests now receive both the stable app index IDs and the original MediaL
 After the system consent result, verification queries each exact volume-specific item URI with trashed rows included and checks both its ID and `IS_TRASHED=1`. The app removes only the original app index IDs paired with those individually verified URIs. This supports primary and secondary external volumes without treating equal numeric IDs on different volumes as interchangeable. Unrecognized providers, malformed URIs, missing items, or inaccessible volumes fail closed and preserve the local index.
 
 Mixed-volume requests are passed to one MediaStore trash request as the individually resolved item URIs. Device/OEM behavior for mixed-volume confirmation remains a final acceptance item; this source-only change has not been built or exercised.
+
+
+## Request lifecycle and process interruption
+
+The Activity-result Promise is held only by the active native module instance; it is not persisted across process death. If Android kills the app while its system confirmation UI is open, PhotoMind may lose the in-memory callback and cannot reliably report the final result to the interrupted screen. This is intentionally fail-closed: the app does not optimistically remove SQLite rows, and a later scan/reconciliation is responsible for refreshing what is visible. The system trash request remains owned by Android/MediaStore. A future lifecycle enhancement must use a supported Expo Modules lifecycle contract and must not infer success from Activity recreation, callback loss, or a stale in-memory count.
