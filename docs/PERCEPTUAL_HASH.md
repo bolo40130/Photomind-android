@@ -28,3 +28,10 @@ The implementation processes one URI per native call. It does not upload images 
 2. Tune the Hamming-distance threshold and representative-centred grouping against a representative photo set.
 3. Evaluate crops, rotations, edits, panoramas and visually similar but semantically different images.
 4. Keep results as similarity suggestions, never as duplicate confirmations.
+
+## Large-library memory and hashing improvements
+
+- Perceptual index records are read in 500-row keyset pages using `(creation_time, asset_id)` ordering. The BK-tree receives only compact `{ id, creationTime, perceptualHash }` records rather than retaining URI, filename, dimensions, and file size for every indexed photo.
+- Full photo metadata is fetched only for the first 24 reviewable items in each displayed group. The UI shows the true group count and states when the preview/selection list is bounded.
+- Exact-duplicate SHA-256 now runs in the Android native module over a `ContentResolver` input stream with a fixed 64 KiB buffer. Large source images are no longer copied into one JavaScript `Uint8Array` before hashing.
+- If the native module is absent, exact-duplicate candidates remain pending and are not promoted to confirmed duplicates.
