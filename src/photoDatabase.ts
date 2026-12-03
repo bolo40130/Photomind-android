@@ -135,12 +135,49 @@ export async function removeStaleIndexedPhotos(scanId: string) {
   await db.runAsync("DELETE FROM photos WHERE last_seen_scan_id IS NULL OR last_seen_scan_id != ?", scanId);
 }
 
-export async function setLastCompletedScanId(scanId: string) {
+export type InterruptedScan = { scanId: string; scannedCount: number };
+
+export async function beginOrResumeScan(scanId: string) {
   const db = await getDatabase();
   await db.runAsync(
-    "INSERT INTO scan_state (state_key, state_value) VALUES ('last_completed_scan_id', ?) ON CONFLICT(state_key) DO UPDATE SET state_value = excluded.state_value",
+    "INSERT INTO scan_state (state_key, state_value) VALUES ('active_scan_id', ?) ON CONFLICT(state_key) DO UPDATE SET state_value = excluded.state_value",
     scanId
   );
+  await db.runAsync(
+    "INSERT INTO scan_state (state_key, state_value) VALUES ('active_scan_count', '0') ON CONFLICT(state_key) DO UPDATE SET state_value = '0'"
+  );
+}
+
+export async function getInterruptedScan(): Promise<InterruptedScan | null> {
+  const db = await getDatabase();
+  const rows = await db.getAllAsync<{ state_key: string; state_value: string }>(
+    "SELECT state_key, state_value FROM scan_state WHERE state_key IN ('active_scan_id', 'active_scan_count')"
+  );
+  const values = new Map(rows.map((row) => [row.state_key, row.state_value]));
+  const scanId = values.get("active_scan_id");
+  if (!scanId) return null;
+  const parsedCount = Number(values.get("active_scan_count") ?? "0");
+  return { scanId, scannedCount: Number.isFinite(parsedCount) ? Math.max(0, parsedCount) : 0 };
+}
+
+export async function saveScanCheckpoint(scanId: string, scannedCount: number) {
+  const db = await getDatabase();
+  await db.runAsync(
+    "UPDATE scan_state SET state_value = ? WHERE state_key = 'active_scan_count' AND EXISTS (SELECT 1 FROM scan_state WHERE state_key = 'active_scan_id' AND state_value = ?)",
+    String(scannedCount),
+    scanId
+  );
+}
+
+export async function setLastCompletedScanId(scanId: string) {
+  const db = await getDatabase();
+  await db.withTransactionAsync(async () => {
+    await db.runAsync(
+      "INSERT INTO scan_state (state_key, state_value) VALUES ('last_completed_scan_id', ?) ON CONFLICT(state_key) DO UPDATE SET state_value = excluded.state_value",
+      scanId
+    );
+    await db.runAsync("DELETE FROM scan_state WHERE state_key IN ('active_scan_id', 'active_scan_count')");
+  });
 }
 
 export async function getLastCompletedScanId() {
