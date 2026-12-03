@@ -240,20 +240,16 @@ export async function resetPerceptualHashErrors(scanId: string) {
   );
 }
 
-export async function getPerceptualHashPhotos(scanId: string) {
+export type PerceptualHashRecord = {
+  id: string;
+  creationTime: number;
+  perceptualHash: string;
+};
+
+export async function getPerceptualHashRecordsPage(scanId: string, limit = 500, offset = 0) {
   const db = await getDatabase();
-  return db.getAllAsync<{
-    id: string;
-    uri: string;
-    filename: string;
-    width: number;
-    height: number;
-    creationTime: number;
-    fileSize: number;
-    perceptualHash: string;
-  }>(`
-    SELECT asset_id AS id, uri, filename, width, height,
-      creation_time AS creationTime, COALESCE(file_size, 0) AS fileSize,
+  return db.getAllAsync<PerceptualHashRecord>(`
+    SELECT asset_id AS id, creation_time AS creationTime,
       perceptual_hash AS perceptualHash
     FROM photos
     WHERE last_seen_scan_id = ?
@@ -267,8 +263,36 @@ export async function getPerceptualHashPhotos(scanId: string) {
           HAVING COUNT(*) > 1
         )
       )
-    ORDER BY creation_time DESC
-  `, scanId, scanId);
+    ORDER BY creation_time DESC, asset_id ASC
+    LIMIT ? OFFSET ?
+  `, scanId, scanId, limit, offset);
+}
+
+export async function getPhotosByIds(assetIds: string[]): Promise<MetadataCandidatePhoto[]> {
+  if (assetIds.length === 0) return [];
+  const db = await getDatabase();
+  const result: MetadataCandidatePhoto[] = [];
+  const batchSize = 400;
+  for (let offset = 0; offset < assetIds.length; offset += batchSize) {
+    const batch = assetIds.slice(offset, offset + batchSize);
+    const placeholders = batch.map(() => "?").join(", ");
+    const rows = await db.getAllAsync<{
+      id: string;
+      uri: string;
+      filename: string;
+      width: number;
+      height: number;
+      creationTime: number;
+      fileSize: number | null;
+    }>(`
+      SELECT asset_id AS id, uri, filename, width, height,
+        creation_time AS creationTime, file_size AS fileSize
+      FROM photos
+      WHERE asset_id IN (${placeholders})
+    `, ...batch);
+    result.push(...rows.map((row) => ({ ...row, fileSize: row.fileSize ?? 0 })));
+  }
+  return result;
 }
 
 export type MetadataCandidatePhoto = {
