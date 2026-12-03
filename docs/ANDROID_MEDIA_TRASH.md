@@ -44,3 +44,6 @@ The native module requires a native development/build artifact; JavaScript-only 
 - Android MediaStore API: `createTrashRequest` (API 30) and its Activity-result consent flow.
 - Android shared-media documentation: group media management and trash retention behavior.
 - Expo documentation: local native modules and the Expo Modules API.
+
+
+After Android returns a successful trash result, the app removes only the confirmed asset IDs from its local SQLite index before refreshing the visible library. This explicit cleanup also covers limited-library permission sessions, where a full stale-row purge is intentionally not performed. Cancelled or failed system requests do not alter the local index.
