@@ -200,36 +200,76 @@ class PhotoFeaturesModule : Module() {
     }
     val volumeNames = MediaStore.getExternalVolumeNames(context)
     val resolved = assetIds.indices.map { index ->
+      // Legacy Expo MediaLibrary IDs are MediaStore numeric IDs. The app index
+      // adds the original file URI to avoid collisions between equal IDs on
+      // different storage volumes.
+      val storedId = assetIds[index].substringBefore("::")
+      val requestedId = storedId.toLongOrNull()
+        ?: throw IllegalArgumentException("媒体索引不包含有效的 MediaStore ID。")
+      if (requestedId <= 0L) throw IllegalArgumentException("媒体索引不包含有效的 MediaStore ID。")
       val rawUri = Uri.parse(mediaUriStrings[index])
-      val segments = rawUri.pathSegments
-      if (rawUri.scheme != "content" || rawUri.authority != "media" ||
-        segments.size != 4 || segments[1] != expectedType || segments[2] != "media") {
-        throw IllegalArgumentException("媒体 URI 格式或类型不受支持，请重新扫描后再试。")
-      }
-      val requestedId = segments[3].toLongOrNull()
-        ?: throw IllegalArgumentException("媒体 URI 不包含有效的 MediaStore ID。")
-      if (requestedId <= 0L) throw IllegalArgumentException("媒体 URI 不包含有效的 MediaStore ID。")
-
-      val projection = arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.VOLUME_NAME)
-      val actualVolume = context.contentResolver.query(rawUri, projection, null, null, null)?.use { cursor ->
-        if (!cursor.moveToFirst()) throw IllegalStateException("所选媒体已不存在或当前系统无法访问。")
-        val idColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
-        val volumeColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.VOLUME_NAME)
-        if (cursor.getLong(idColumn) != requestedId || cursor.moveToNext()) {
-          throw IllegalStateException("媒体 URI 与索引记录不匹配，请重新扫描。")
-        }
-        cursor.getString(volumeColumn)
-      } ?: throw IllegalStateException("无法解析所选媒体所在的存储卷。")
-
-      if (!volumeNames.contains(actualVolume)) {
-        throw IllegalStateException("无法安全识别媒体所在的外部存储卷，已停止回收站操作。")
-      }
-      val collection = if (expectedType == "images") {
-        MediaStore.Images.Media.getContentUri(actualVolume)
+      val collectionForVolume: (String) -> Uri = if (expectedType == "images") {
+        { volume -> MediaStore.Images.Media.getContentUri(volume) }
       } else {
-        MediaStore.Video.Media.getContentUri(actualVolume)
+        { volume -> MediaStore.Video.Media.getContentUri(volume) }
       }
-      TrashMedia(assetIds[index], ContentUris.withAppendedId(collection, requestedId))
+
+      val resolvedUri = when {
+        rawUri.scheme == "content" && rawUri.authority == "media" -> {
+          val segments = rawUri.pathSegments
+          if (segments.size != 4 || segments[1] != expectedType || segments[2] != "media" ||
+            segments[3].toLongOrNull() != requestedId) {
+            throw IllegalArgumentException("媒体 URI 格式、类型或索引不匹配，请重新扫描。")
+          }
+          val projection = arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.VOLUME_NAME)
+          val volume = context.contentResolver.query(rawUri, projection, null, null, null)?.use { cursor ->
+            if (!cursor.moveToFirst()) throw IllegalStateException("所选媒体已不存在或当前系统无法访问。")
+            val idColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
+            val volumeColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.VOLUME_NAME)
+            if (cursor.getLong(idColumn) != requestedId || cursor.moveToNext()) {
+              throw IllegalStateException("媒体 URI 与索引记录不匹配，请重新扫描。")
+            }
+            cursor.getString(volumeColumn)
+          } ?: throw IllegalStateException("无法解析所选媒体所在的存储卷。")
+          if (!volumeNames.contains(volume)) {
+            throw IllegalStateException("无法安全识别媒体所在的外部存储卷，已停止回收站操作。")
+          }
+          ContentUris.withAppendedId(collectionForVolume(volume), requestedId)
+        }
+        rawUri.scheme == "file" && rawUri.authority.isNullOrEmpty() -> {
+          val filePath = rawUri.path?.takeIf { it.startsWith("/") }
+            ?: throw IllegalArgumentException("媒体文件路径无效，请重新扫描。")
+          val matches = mutableListOf<Uri>()
+          volumeNames.forEach { volume ->
+            val collection = collectionForVolume(volume)
+            val selection = "${MediaStore.MediaColumns._ID}=? AND ${MediaStore.MediaColumns.DATA}=?"
+            context.contentResolver.query(
+              collection,
+              arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.VOLUME_NAME),
+              selection,
+              arrayOf(requestedId.toString(), filePath),
+              null
+            )?.use { cursor ->
+              while (cursor.moveToNext()) {
+                val idColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
+                val volumeColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.VOLUME_NAME)
+                if (cursor.getLong(idColumn) == requestedId && cursor.getString(volumeColumn) == volume) {
+                  matches.add(ContentUris.withAppendedId(collection, requestedId))
+                }
+              }
+            } ?: throw IllegalStateException("无法查询媒体存储卷，请确认设备存储已连接。")
+          }
+          if (matches.size != 1) {
+            throw IllegalStateException(
+              if (matches.isEmpty()) "无法在当前存储卷中找到所选媒体，可能已移动或存储卡已卸载。"
+              else "所选媒体在多个存储卷中存在冲突，已停止回收站操作。"
+            )
+          }
+          matches.single()
+        }
+        else -> throw IllegalArgumentException("媒体 URI 来源不受支持，请重新扫描后再试。")
+      }
+      TrashMedia(assetIds[index], resolvedUri)
     }
     if (resolved.map { it.assetId }.distinct().size != resolved.size ||
       resolved.map { it.uri }.distinct().size != resolved.size) {
