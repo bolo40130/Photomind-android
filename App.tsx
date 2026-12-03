@@ -13,7 +13,7 @@ import {
 import { colors as c } from "./src/theme";
 import { usePhotoLibrary } from "./src/usePhotoLibrary";
 import { isSystemTrashAvailable, moveAssetsToTrash } from "./modules/photo-features/src";
-import { moveAssetsToTrash } from "./modules/photo-features/src";
+import { removePhotosFromIndex } from "./src/photoDatabase";
 import type { BurstCandidateGroup, MetadataCandidateGroup, MetadataCandidatePhoto } from "./src/photoDatabase";
 import type { PerceptualCandidateGroup } from "./src/perceptualGroups";
 
@@ -223,6 +223,9 @@ function CategoryPage({similar, candidateGroups, exactDuplicateGroups, burstGrou
         try {
           const result = await moveAssetsToTrash(selectedIds);
           if (result.status === "trashed") {
+            // Android completes the trash operation before returning RESULT_OK.
+            // Remove confirmed IDs so limited-library scans cannot retain stale rows.
+            await removePhotosFromIndex(selectedIds);
             setSelectedIds([]);
             Alert.alert("已移入系统回收站", `系统已确认处理 ${result.count} 张照片。你可以在设备相册的回收站中查看。`);
             onScan();
