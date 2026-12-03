@@ -271,6 +271,32 @@ export function usePhotoLibrary() {
     }
   }, []);
 
+  const loadMoreSimilarityPhotos = useCallback(async (groupKey: string) => {
+    const group = similarityGroups.find((item) => item.key === groupKey);
+    if (!group || group.photos.length >= group.totalCount) return;
+
+    const nextIds = group.photoIds.slice(
+      group.photos.length,
+      Math.min(group.photos.length + PERCEPTUAL_DISPLAY_LIMIT, group.totalCount)
+    );
+    if (nextIds.length === 0) return;
+
+    const nextPhotos = await getPhotosByIds(nextIds);
+    const byId = new Map(nextPhotos.map((photo) => [photo.id, photo]));
+    const orderedPhotos = nextIds
+      .map((id) => byId.get(id))
+      .filter((photo): photo is NonNullable<typeof photo> => photo !== undefined);
+
+    setSimilarityGroups((current) => current.map((item) => {
+      if (item.key !== groupKey) return item;
+      const existingIds = new Set(item.photos.map((photo) => photo.id));
+      return {
+        ...item,
+        photos: item.photos.concat(orderedPhotos.filter((photo) => !existingIds.has(photo.id)))
+      };
+    }));
+  }, [similarityGroups]);
+
   const cancelVisualAnalysis = useCallback(() => {
     visualRun.current += 1;
     setVisualAnalyzing(false);
@@ -347,7 +373,7 @@ export function usePhotoLibrary() {
   return {
     permission, photos, totalCount, scannedCount, scanning, hashing, hashingCount,
     error, candidateGroups, exactDuplicateGroups, burstGroups, similarityGroups,
-    visualAnalyzing, visualProgress, visualError, analyzeVisualSimilarity, cancelVisualAnalysis,
+    visualAnalyzing, visualProgress, visualError, analyzeVisualSimilarity, cancelVisualAnalysis, loadMoreSimilarityPhotos,
     activeScanId, scan, cancelScan
   };
 }
