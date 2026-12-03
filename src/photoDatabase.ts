@@ -25,6 +25,23 @@ async function getDatabase() {
           indexed_at INTEGER NOT NULL,
           last_seen_scan_id TEXT
         );
+        CREATE TABLE IF NOT EXISTS videos (
+          asset_id TEXT PRIMARY KEY NOT NULL,
+          uri TEXT NOT NULL,
+          filename TEXT NOT NULL,
+          width INTEGER NOT NULL,
+          height INTEGER NOT NULL,
+          creation_time INTEGER NOT NULL,
+          modification_time INTEGER NOT NULL DEFAULT 0,
+          duration REAL NOT NULL DEFAULT 0,
+          file_size INTEGER,
+          content_hash TEXT,
+          indexed_at INTEGER NOT NULL,
+          last_seen_scan_id TEXT
+        );
+        CREATE INDEX IF NOT EXISTS videos_scan_size ON videos(last_seen_scan_id,file_size);
+        CREATE INDEX IF NOT EXISTS videos_scan_hash ON videos(last_seen_scan_id,content_hash);
+        CREATE INDEX IF NOT EXISTS videos_scan_time ON videos(last_seen_scan_id,creation_time DESC,asset_id ASC);
         CREATE TABLE IF NOT EXISTS scan_state (
           state_key TEXT PRIMARY KEY NOT NULL,
           state_value TEXT NOT NULL
@@ -638,4 +655,132 @@ export async function getBurstCandidateGroups(scanId: string): Promise<BurstCand
       .map((id) => byId.get(id))
       .filter((photo): photo is MetadataCandidatePhoto => photo !== undefined)
   }));
+}
+
+
+// Video duplicates use a separate index and scan generation from photos.
+export type LocalVideoRecord = {
+  id: string;
+  uri: string;
+  filename: string;
+  width: number;
+  height: number;
+  creationTime: number;
+  modificationTime: number;
+  duration: number;
+  fileSize?: number;
+};
+
+export type VideoDuplicateItem = LocalVideoRecord & { fileSize: number };
+export type VideoDuplicateGroup = {
+  key: string;
+  fileSize: number;
+  totalCount: number;
+  videos: VideoDuplicateItem[];
+};
+
+export async function getIndexedVideoMetadata(ids: string[]) {
+  if (ids.length === 0) return [];
+  const db = await getDatabase();
+  const result: { id: string; modificationTime: number; fileSize: number | null; width: number; height: number }[] = [];
+  for (let offset = 0; offset < ids.length; offset += 400) {
+    const batch = ids.slice(offset, offset + 400);
+    const placeholders = batch.map(() => "?").join(",");
+    const rows = await db.getAllAsync<{ id: string; modificationTime: number; fileSize: number | null; width: number; height: number }>(
+      `SELECT asset_id AS id, modification_time AS modificationTime, file_size AS fileSize, width, height FROM videos WHERE asset_id IN (${placeholders})`,
+      ...batch
+    );
+    result.push(...rows);
+  }
+  return result;
+}
+
+export async function saveVideoBatch(videos: LocalVideoRecord[], scanId: string) {
+  if (videos.length === 0) return;
+  const db = await getDatabase();
+  const indexedAt = Date.now();
+  await db.withTransactionAsync(async () => {
+    for (const video of videos) {
+      await db.runAsync(
+        `INSERT INTO videos (asset_id,uri,filename,width,height,creation_time,modification_time,duration,file_size,indexed_at,last_seen_scan_id)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?)
+         ON CONFLICT(asset_id) DO UPDATE SET
+          uri=excluded.uri, filename=excluded.filename, width=excluded.width, height=excluded.height,
+          creation_time=excluded.creation_time, modification_time=excluded.modification_time,
+          duration=excluded.duration, file_size=excluded.file_size, indexed_at=excluded.indexed_at,
+          last_seen_scan_id=excluded.last_seen_scan_id,
+          content_hash=CASE WHEN videos.modification_time != excluded.modification_time
+            OR videos.file_size IS NOT excluded.file_size OR videos.duration != excluded.duration
+            THEN NULL ELSE videos.content_hash END`,
+        video.id,video.uri,video.filename,video.width,video.height,video.creationTime,
+        video.modificationTime,video.duration,video.fileSize ?? null,indexedAt,scanId
+      );
+    }
+  });
+}
+
+export async function removeStaleIndexedVideos(scanId: string) {
+  const db = await getDatabase();
+  await db.runAsync("DELETE FROM videos WHERE last_seen_scan_id IS NOT ?", scanId);
+}
+
+export async function getUnhashedVideoCandidates(scanId: string, limit = 40): Promise<VideoDuplicateItem[]> {
+  const db = await getDatabase();
+  return db.getAllAsync<VideoDuplicateItem>(
+    `SELECT v.asset_id AS id,v.uri,v.filename,v.width,v.height,v.creation_time AS creationTime,
+      v.modification_time AS modificationTime,v.duration,v.file_size AS fileSize
+     FROM videos v
+     WHERE v.last_seen_scan_id=? AND v.file_size IS NOT NULL AND v.file_size>0
+       AND v.content_hash IS NULL
+       AND EXISTS (SELECT 1 FROM videos peer WHERE peer.last_seen_scan_id=v.last_seen_scan_id
+         AND peer.file_size=v.file_size AND peer.asset_id!=v.asset_id)
+     ORDER BY v.file_size DESC,v.asset_id ASC LIMIT ?`,
+    scanId,limit
+  );
+}
+
+export async function saveVideoContentHash(id: string, digest: string, scanId: string) {
+  const db = await getDatabase();
+  await db.runAsync("UPDATE videos SET content_hash=? WHERE asset_id=? AND last_seen_scan_id=?",digest,id,scanId);
+}
+
+export async function getExactDuplicateVideoGroups(scanId: string): Promise<VideoDuplicateGroup[]> {
+  const db = await getDatabase();
+  const rows = await db.getAllAsync<{
+    content_hash:string; asset_id:string; uri:string; filename:string; width:number; height:number;
+    creation_time:number; modification_time:number; duration:number; file_size:number; total_count:number;
+  }>(
+    `WITH eligible AS (
+      SELECT content_hash,COUNT(*) AS n FROM videos
+      WHERE last_seen_scan_id=? AND content_hash IS NOT NULL
+      GROUP BY content_hash HAVING COUNT(*)>1
+      ORDER BY n DESC,content_hash ASC LIMIT 100
+    )
+    SELECT v.content_hash,v.asset_id,v.uri,v.filename,v.width,v.height,v.creation_time,
+      v.modification_time,v.duration,v.file_size,
+      (SELECT COUNT(*) FROM videos x WHERE x.last_seen_scan_id=v.last_seen_scan_id AND x.content_hash=v.content_hash) AS total_count
+    FROM videos v INNER JOIN eligible e ON e.content_hash=v.content_hash
+    WHERE v.last_seen_scan_id=?
+    ORDER BY v.content_hash,v.creation_time DESC,v.asset_id ASC`,
+    scanId,scanId
+  );
+  const groups=new Map<string,VideoDuplicateGroup>();
+  for(const row of rows){
+    let group=groups.get(row.content_hash);
+    if(!group){group={key:row.content_hash,fileSize:row.file_size,totalCount:row.total_count,videos:[]};groups.set(row.content_hash,group);}
+    group.videos.push({id:row.asset_id,uri:row.uri,filename:row.filename,width:row.width,height:row.height,
+      creationTime:row.creation_time,modificationTime:row.modification_time,duration:row.duration,fileSize:row.file_size});
+  }
+  return Array.from(groups.values());
+}
+
+export async function getLastCompletedVideoScanId() {
+  const db=await getDatabase();
+  const row=await db.getFirstAsync<{state_value:string}>("SELECT state_value FROM scan_state WHERE state_key='last_completed_video_scan_id'");
+  return row?.state_value ?? null;
+}
+
+export async function setLastCompletedVideoScanId(scanId:string) {
+  const db=await getDatabase();
+  await db.runAsync("INSERT INTO scan_state(state_key,state_value) VALUES('last_completed_video_scan_id',?) ON CONFLICT(state_key) DO UPDATE SET state_value=excluded.state_value",scanId);
 }
