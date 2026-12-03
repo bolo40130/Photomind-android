@@ -5,6 +5,9 @@ import {
   getExactDuplicateGroups,
   getDuplicateGroupPhotosPage,
   getLastCompletedScanId,
+  getPendingPhotoHashScanId,
+  setPendingPhotoHashScanId,
+  clearPendingPhotoHashScanId,
   getIndexedPhotoMetadata,
   getInterruptedScan,
   beginOrResumeScan,
@@ -96,23 +99,61 @@ export function usePhotoLibrary() {
 
   useEffect(() => {
     let active = true;
-    recoverPendingTrashOperations()
-      .then(() => getLastCompletedScanId())
-      .then(async (scanId) => {
-        if (!scanId) return;
-        const [candidates, exact] = await Promise.all([
-          getMetadataDuplicateCandidates(scanId),
-          getExactDuplicateGroups(scanId)
-        ]);
-        if (active) {
-          setActiveScanId(scanId);
-          setCandidateGroups(candidates);
-          setExactDuplicateGroups(exact);
+    const restoreIndex = async () => {
+      await recoverPendingTrashOperations();
+      const pendingScanId = await getPendingPhotoHashScanId();
+      const scanId = pendingScanId ?? await getLastCompletedScanId();
+      if (!scanId || !active) return;
+
+      if (pendingScanId) {
+        setActiveScanId(pendingScanId);
+        if (!isSha256Available()) {
+          setError("检测到未完成的照片哈希任务，但当前安装包未包含 SHA-256 原生模块。任务已保留，安装完整版本后可继续。");
+        } else {
+          setHashing(true);
+          let processed = 0;
+          while (active) {
+            const pending = await getUnhashedCandidatePhotos(pendingScanId, HASH_BATCH_SIZE);
+            if (!active || pending.length === 0) break;
+            for (const photo of pending) {
+              if (!active) break;
+              try {
+                const digest = await computeSha256(photo.uri);
+                if (!active) break;
+                await saveContentHash(photo.id, digest, pendingScanId);
+                processed += 1;
+                setHashingCount(processed);
+              } catch (hashError) {
+                if (!active) break;
+                await savePhotoHashFailure(photo, pendingScanId, hashError);
+              }
+            }
+          }
+          if (active) {
+            const failures = await getPhotoHashFailureCount(pendingScanId);
+            if (failures === 0) {
+              await clearPendingPhotoHashScanId(pendingScanId);
+            } else {
+              setError(`上次扫描中有 ${failures} 张候选照片暂时无法读取，已保留任务并安排稍后重试。`);
+            }
+            setHashing(false);
+          }
         }
-      })
-      .catch(() => {
-        // A missing or unavailable local index must not block app startup.
-      });
+      }
+
+      const [candidates, exact] = await Promise.all([
+        getMetadataDuplicateCandidates(scanId),
+        getExactDuplicateGroups(scanId)
+      ]);
+      if (active) {
+        setActiveScanId(scanId);
+        setCandidateGroups(candidates);
+        setExactDuplicateGroups(exact);
+      }
+    };
+    restoreIndex().catch(() => {
+      // A missing or unavailable local index must not block app startup.
+    });
     return () => { active = false; };
   }, []);
 
@@ -236,6 +277,9 @@ export function usePhotoLibrary() {
         if (response.accessPrivileges !== "limited" && !hasDetachedExternalVolumes()) {
           await removeStaleIndexedPhotos(scanId);
         }
+        // Persist the hash-stage checkpoint before marking enumeration complete.
+        // Startup can then resume hashing without requiring another full library scan.
+        await setPendingPhotoHashScanId(scanId);
         await setLastCompletedScanId(scanId);
         setActiveScanId(scanId);
         const [initialCandidates, initialExact] = await Promise.all([
@@ -277,6 +321,8 @@ export function usePhotoLibrary() {
             const failures = await getPhotoHashFailureCount(scanId);
             if (failures > 0) {
               setError(`${failures} 张候选照片暂时无法读取，已跳过并安排稍后重试；其他照片仍会继续校验。`);
+            } else {
+              await clearPendingPhotoHashScanId(scanId);
             }
           }
         }
