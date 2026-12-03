@@ -52,12 +52,22 @@ class PhotoFeaturesModule : Module() {
         retriever.setDataSource(context, Uri.parse(uriString))
         val frame = retriever.getFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
           ?: throw IllegalArgumentException("无法生成该视频的预览缩略图。")
+        val scale = minOf(1f, 320f / maxOf(frame.width, frame.height))
+        val scaled = if (scale < 1f) {
+          Bitmap.createScaledBitmap(
+            frame,
+            (frame.width * scale).toInt().coerceAtLeast(1),
+            (frame.height * scale).toInt().coerceAtLeast(1),
+            true
+          )
+        } else frame
+        if (scaled !== frame) frame.recycle()
         val output = ByteArrayOutputStream()
         try {
-          frame.compress(Bitmap.CompressFormat.JPEG, 72, output)
+          scaled.compress(Bitmap.CompressFormat.JPEG, 72, output)
           Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
         } finally {
-          frame.recycle()
+          scaled.recycle()
           output.close()
         }
       } finally {
