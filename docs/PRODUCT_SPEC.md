@@ -7,11 +7,11 @@ A private Android photo organizer that scans the device photo library locally, g
 - Request only the Android photo/media permissions required by the OS version.
 - Read media metadata and thumbnails locally.
 - Detect exact duplicates. Use size and metadata as a prefilter, then a strong content hash to confirm equality. Current implementation first creates metadata candidates, then hashes candidate file contents locally with SHA-256 before marking an exact duplicate group as confirmed.
-- Detect visually similar images with a tunable perceptual-hash / lightweight-feature pipeline. The Android-native DCT signature generator is integrated with SQLite persistence, user-triggered bounded analysis, cancellation, per-photo error tracking/retry, and reviewable Hamming-distance candidate groups. EXIF normalization and real-device threshold validation remain open.
+- Detect visually similar images with a tunable perceptual-hash / lightweight-feature pipeline. The Android-native DCT signature generator is integrated with SQLite persistence, user-triggered bounded analysis, cancellation, per-photo error tracking/retry, and reviewable Hamming-distance candidate groups. EXIF orientation normalization is now implemented in the native image pipeline; real-device validation and threshold tuning remain open.
 - Group burst-like sequences using capture timestamps and visual similarity.
 - Categorize results by date, media type, and file size.
 - Display duplicate/similarity groups with previews and side-by-side comparison.
-- Allow manual selection, clear selection counts, and a second confirmation before deletion. Per-photo review marking is implemented across all thumbnails in duplicate, pending-candidate, and burst-candidate groups; selection is temporary UI state only and does not delete or modify files.
+- Allow manual selection, clear selection counts, and a second confirmation before deletion. Per-photo review marking is implemented across all thumbnails in duplicate, pending-candidate, visual-similarity and burst-candidate groups. A selected-photo action now calls Android's recoverable trash request, after app-level confirmation and the system confirmation prompt. It does not fall back to permanent deletion.
 - Prefer Android's recoverable deletion/trash APIs where supported; handle permission/OS limitations transparently.
 - Show scan progress, pause/resume where practical, and estimated storage savings.
 
@@ -19,8 +19,8 @@ A private Android photo organizer that scans the device photo library locally, g
 - Photo metadata is indexed in a local SQLite database. A full-permission completed scan can remove stale index entries; limited-photo-access scans must preserve records for media that may simply be outside the granted selection.
 - Equal file size and pixel dimensions are candidate filters only. Candidate file bytes are read locally with Expo FileSystem and hashed with Expo Crypto SHA-256; only matching SHA-256 values are confirmed as exact duplicates.
 - Hashes are invalidated when indexed file metadata changes. Candidate and confirmed groups are scoped to the latest completed scan so a partial-access selection does not accidentally mix unseen older assets.
-- A local Android Kotlin module now computes a downscaled grayscale DCT perceptual signature; the scanner has not yet wired in batch generation or similarity grouping.
-- The current burst screen uses same-dimension photos captured within a short time window as candidates only. Perceptual image comparison is still pending; time proximity alone is not proof of visual similarity.
+- A local Android Kotlin module computes a downscaled grayscale DCT perceptual signature after applying EXIF orientation; the scanner persists signatures in SQLite and builds similarity candidate groups.
+- The current burst screen uses same-dimension photos captured within a short time window as candidates only. Perceptual image comparison is a separate signal; time proximity alone is not proof of visual similarity.
 
 ## Later scope (C)
 - Blur / sharpness scoring.
