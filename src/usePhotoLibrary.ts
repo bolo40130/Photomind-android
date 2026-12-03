@@ -41,12 +41,17 @@ const PERCEPTUAL_DISPLAY_LIMIT = 24;
 
 async function loadPerceptualGroups(scanId: string): Promise<PerceptualCandidateGroup[]> {
   const records: PerceptualPhoto[] = [];
-  let offset = 0;
+  let cursor: PerceptualPhoto | undefined;
   while (true) {
-    const page = await getPerceptualHashRecordsPage(scanId, PERCEPTUAL_PAGE_SIZE, offset);
+    const page = await getPerceptualHashRecordsPage(
+      scanId,
+      PERCEPTUAL_PAGE_SIZE,
+      cursor ? { creationTime: cursor.creationTime, id: cursor.id } : undefined
+    );
     records.push(...page);
-    offset += page.length;
     if (page.length < PERCEPTUAL_PAGE_SIZE) break;
+    const last = page[page.length - 1];
+    cursor = { id: last.id, creationTime: last.creationTime, perceptualHash: last.perceptualHash };
   }
 
   const references = buildPerceptualGroups(records);
