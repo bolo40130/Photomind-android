@@ -11,8 +11,8 @@ type PhotoFeaturesNativeModule = {
   computeSha256(uri: string): Promise<string>;
   getVideoThumbnail(uri: string): Promise<string>;
   getVideoFileSize(uri: string): Promise<number | null>;
-  moveAssetsToTrash(assetIds: string[]): Promise<TrashResult>;
-  moveVideoAssetsToTrash(assetIds: string[]): Promise<TrashResult>;
+  moveAssetsToTrash(assetIds: string[], mediaUris: string[]): Promise<TrashResult>;
+  moveVideoAssetsToTrash(assetIds: string[], mediaUris: string[]): Promise<TrashResult>;
   isSystemTrashAvailable(): boolean;
 };
 
@@ -50,20 +50,22 @@ export async function computePerceptualHash(uri: string): Promise<string> {
   return nativeModule.computePerceptualHash(uri);
 }
 
-export async function moveAssetsToTrash(assetIds: string[]): Promise<TrashResult> {
+export async function moveAssetsToTrash(assetIds: string[], mediaUris: string[]): Promise<TrashResult> {
   if (!assetIds.length) throw new Error("请先选择需要移入回收站的照片。");
   if (!nativeModule) {
     throw new Error("当前安装包尚未包含系统回收站模块，请使用新版 Android 安装包。");
   }
-  return nativeModule.moveAssetsToTrash(assetIds);
+  if (assetIds.length !== mediaUris.length) throw new Error("照片索引与原始媒体 URI 不匹配，请重新扫描。");
+  return nativeModule.moveAssetsToTrash(assetIds, mediaUris);
 }
 
-export async function moveVideoAssetsToTrash(assetIds: string[]): Promise<TrashResult> {
+export async function moveVideoAssetsToTrash(assetIds: string[], mediaUris: string[]): Promise<TrashResult> {
   if (!assetIds.length) throw new Error("请先选择需要移入回收站的视频。");
   if (!nativeModule) {
     throw new Error("当前安装包尚未包含系统回收站模块，请使用新版 Android 安装包。");
   }
-  return nativeModule.moveVideoAssetsToTrash(assetIds);
+  if (assetIds.length !== mediaUris.length) throw new Error("视频索引与原始媒体 URI 不匹配，请重新扫描。");
+  return nativeModule.moveVideoAssetsToTrash(assetIds, mediaUris);
 }
 
 export async function getVideoThumbnail(uri: string): Promise<string> {
