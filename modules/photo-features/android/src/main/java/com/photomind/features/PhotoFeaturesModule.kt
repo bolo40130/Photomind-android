@@ -279,6 +279,11 @@ class PhotoFeaturesModule : Module() {
       // Explicitly include them so the confirmation check can see IS_TRASHED=1.
       val queryArgs = Bundle().apply {
         putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_INCLUDE)
+        putString(android.content.ContentResolver.QUERY_ARG_SQL_SELECTION, selection)
+        putStringArray(
+          android.content.ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS,
+          numericIds.map { it.toString() }.toTypedArray()
+        )
       }
       val cursor = context.contentResolver.query(
         collection,
