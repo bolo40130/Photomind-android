@@ -180,6 +180,24 @@ export async function savePhotoBatch(photos: LocalPhoto[], scanId: string) {
   });
 }
 
+export async function getMediaUrisByIds(kind: "photo" | "video", assetIds: string[]): Promise<Array<{ id: string; uri: string }>> {
+  const uniqueIds = Array.from(new Set(assetIds.filter((id) => typeof id === "string" && id.length > 0)));
+  if (uniqueIds.length === 0) return [];
+  const db = await getDatabase();
+  const table = kind === "photo" ? "photos" : "videos";
+  const results: Array<{ id: string; uri: string }> = [];
+  for (let offset = 0; offset < uniqueIds.length; offset += 400) {
+    const batch = uniqueIds.slice(offset, offset + 400);
+    const placeholders = batch.map(() => "?").join(",");
+    const rows = await db.getAllAsync<{ asset_id: string; uri: string }>(
+      `SELECT asset_id,uri FROM ${table} WHERE asset_id IN (${placeholders})`,
+      ...batch
+    );
+    results.push(...rows.map((row) => ({ id: row.asset_id, uri: row.uri })));
+  }
+  return results;
+}
+
 export async function removePhotosFromIndex(assetIds: string[]) {
   const uniqueIds = Array.from(new Set(assetIds.filter((id) => typeof id === "string" && id.length > 0)));
   if (uniqueIds.length === 0) return;
