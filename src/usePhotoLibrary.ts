@@ -23,7 +23,7 @@ import {
   setLastCompletedScanId,
   type MetadataCandidateGroup
 } from "./photoDatabase";
-import { computePerceptualHash, computeSha256, isPerceptualHashAvailable, isSha256Available } from "../modules/photo-features/src";
+import { computePerceptualHash, computeSha256, hasDetachedExternalVolumes, isPerceptualHashAvailable, isSha256Available } from "../modules/photo-features/src";
 import { buildPerceptualGroups, type PerceptualCandidateGroup, type PerceptualPhoto } from "./perceptualGroups";
 
 export type LocalPhoto = {
@@ -227,7 +227,7 @@ export function usePhotoLibrary() {
       }
 
       if (scanRun.current === runId && !hasNextPage && !indexWarningShown) {
-        if (response.accessPrivileges !== "limited") {
+        if (response.accessPrivileges !== "limited" && !hasDetachedExternalVolumes()) {
           await removeStaleIndexedPhotos(scanId);
         }
         await setLastCompletedScanId(scanId);
