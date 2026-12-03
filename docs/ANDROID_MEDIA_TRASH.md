@@ -51,7 +51,7 @@ After Android returns a successful trash result, the app removes only the confir
 
 ## Volume-aware MediaStore resolution
 
-Trash requests now receive both the stable app index IDs and the original MediaLibrary content URIs. The native module validates the content URI authority, media collection path, media kind, and numeric item ID; it queries that exact item URI to obtain its actual `VOLUME_NAME`, verifies that the volume is currently exposed by `MediaStore.getExternalVolumeNames()`, and reconstructs the item URI using the volume-specific Images or Video collection. It never falls back to the aggregate primary external collection when volume resolution fails.
+Trash requests now receive both the stable app index IDs and the original MediaLibrary file URIs. The legacy Expo MediaLibrary API used by this SDK returns a `file://` URI and a numeric MediaStore ID. PhotoMind stores a volume-safe composite index key (`MediaStore ID + original file URI`) so equal numeric IDs from different storage paths cannot overwrite one another. The native module validates the file URI and queries each currently exposed external volume using both `_ID` and the exact `DATA` path; it accepts exactly one matching row, then constructs the volume-specific Images or Video content URI. It also accepts a verified `content://media` item URI when supplied by a future MediaLibrary API. It never falls back to the aggregate primary external collection when volume resolution fails.
 
 After the system consent result, verification queries each exact volume-specific item URI with trashed rows included and checks both its ID and `IS_TRASHED=1`. The app removes only the original app index IDs paired with those individually verified URIs. This supports primary and secondary external volumes without treating equal numeric IDs on different volumes as interchangeable. Unrecognized providers, malformed URIs, missing items, or inaccessible volumes fail closed and preserve the local index.
 
@@ -61,3 +61,10 @@ Mixed-volume requests are passed to one MediaStore trash request as the individu
 ## Request lifecycle and process interruption
 
 The Activity-result Promise is held only by the active native module instance; it is not persisted across process death. If Android kills the app while its system confirmation UI is open, PhotoMind may lose the in-memory callback and cannot reliably report the final result to the interrupted screen. This is intentionally fail-closed: the app does not optimistically remove SQLite rows, and a later scan/reconciliation is responsible for refreshing what is visible. The system trash request remains owned by Android/MediaStore. A future lifecycle enhancement must use a supported Expo Modules lifecycle contract and must not infer success from Activity recreation, callback loss, or a stale in-memory count.
+
+
+## Legacy MediaLibrary ID isolation
+
+The app is currently pinned to Expo SDK 54 / expo-media-library 18.1.x and uses the legacy `getAssetsAsync` API. On Android this API exposes a numeric MediaStore ID and a `file://` asset URI; the newer `getAssetContentUriAsync` migration helper is not assumed to exist in this SDK line. The database key therefore combines the numeric ID with the original file URI. Hashing and file-size reads continue using the original file URI, while the native trash resolver uses the pair to locate exactly one matching row on one currently mounted MediaStore volume.
+
+If a storage volume is disconnected or the media has moved, the resolver fails closed. It does not choose another row merely because its numeric ID matches.
