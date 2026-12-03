@@ -30,9 +30,11 @@ class PhotoFeaturesModule : Module() {
   private var pendingTrashPromise: Promise? = null
   private var pendingTrashCount = 0
   private var pendingTrashAssetIds: List<String> = emptyList()
+  private var pendingTrashMediaUris: List<String> = emptyList()
   private var pendingVideoTrashPromise: Promise? = null
   private var pendingVideoTrashCount = 0
   private var pendingVideoTrashAssetIds: List<String> = emptyList()
+  private var pendingVideoTrashMediaUris: List<String> = emptyList()
 
   override fun definition() = ModuleDefinition {
     Name("PhotoFeatures")
@@ -99,126 +101,56 @@ class PhotoFeaturesModule : Module() {
       }
     }
 
-    AsyncFunction("moveAssetsToTrash") { assetIds: List<String>, promise: Promise ->
+    AsyncFunction("moveAssetsToTrash") { assetIds: List<String>, mediaUris: List<String>, promise: Promise ->
       if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
         throw IllegalStateException("Android 11 及以上版本才支持通过系统请求移入照片回收站。")
       }
       if (pendingTrashPromise != null || pendingVideoTrashPromise != null) {
         throw IllegalStateException("已有一个回收站请求正在等待系统确认。")
       }
-      val ids = assetIds.map { rawId ->
-        rawId.substringAfterLast('/').substringAfterLast(':').toLongOrNull()
-          ?: throw IllegalArgumentException("照片索引无效，无法安全定位原始照片。")
-      }.distinct()
-      if (ids.isEmpty()) throw IllegalArgumentException("请先选择需要移入回收站的照片。")
-      if (ids.size > TRASH_REQUEST_LIMIT) {
-        throw IllegalArgumentException("单次最多选择 $TRASH_REQUEST_LIMIT 张照片，请分批操作。")
-      }
-
-      val context = appContext.reactContext
-        ?: throw IllegalStateException("PhotoMind Android context is unavailable.")
-      val collection = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
-      val placeholders = ids.joinToString(",") { "?" }
-      val selection = "${MediaStore.Images.Media._ID} IN ($placeholders)"
-      val foundIds = mutableListOf<Long>()
-      context.contentResolver.query(
-        collection,
-        arrayOf(MediaStore.Images.Media._ID),
-        selection,
-        ids.map { it.toString() }.toTypedArray(),
-        null
-      )?.use { cursor ->
-        val idColumn = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
-        while (cursor.moveToNext()) foundIds.add(cursor.getLong(idColumn))
-      }
-
-      if (foundIds.isEmpty()) {
-        throw IllegalStateException("所选照片已不存在或当前系统无法访问，请重新扫描相册。")
-      }
-      if (foundIds.size != ids.size) {
-        throw IllegalStateException("部分照片已不存在或不可访问。为避免误操作，请重新扫描后再选择。")
-      }
-
-      val uris = foundIds.map { ContentUris.withAppendedId(collection, it) }
-      val request = MediaStore.createTrashRequest(context.contentResolver, uris, true)
-      pendingTrashCount = uris.size
-      pendingTrashAssetIds = assetIds.distinct()
+      if (assetIds.isEmpty()) throw IllegalArgumentException("请先选择需要移入回收站的照片。")
+      if (assetIds.size > TRASH_REQUEST_LIMIT) throw IllegalArgumentException("单次最多选择 $TRASH_REQUEST_LIMIT 张照片，请分批操作。")
+      val context = appContext.reactContext ?: throw IllegalStateException("PhotoMind Android context is unavailable.")
+      val media = resolveTrashMedia(context, assetIds, mediaUris, "images")
+      val request = MediaStore.createTrashRequest(context.contentResolver, media.map { it.uri }, true)
+      pendingTrashCount = media.size
+      pendingTrashAssetIds = media.map { it.assetId }
+      pendingTrashMediaUris = media.map { it.uri.toString() }
       pendingTrashPromise = promise
       try {
-        appContext.throwingActivity.startIntentSenderForResult(
-          request.intentSender,
-          TRASH_REQUEST_CODE,
-          null,
-          0,
-          0,
-          0
-        )
+        appContext.throwingActivity.startIntentSenderForResult(request.intentSender, TRASH_REQUEST_CODE, null, 0, 0, 0)
       } catch (error: Throwable) {
         pendingTrashPromise = null
         pendingTrashCount = 0
         pendingTrashAssetIds = emptyList()
+        pendingTrashMediaUris = emptyList()
         throw error
       }
     }
 
-    AsyncFunction("moveVideoAssetsToTrash") { assetIds: List<String>, promise: Promise ->
+    AsyncFunction("moveVideoAssetsToTrash") { assetIds: List<String>, mediaUris: List<String>, promise: Promise ->
       if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
         throw IllegalStateException("Android 11 及以上版本才支持通过系统请求移入视频回收站。")
       }
       if (pendingTrashPromise != null || pendingVideoTrashPromise != null) {
         throw IllegalStateException("已有一个回收站请求正在等待系统确认。")
       }
-      val ids = assetIds.map { rawId ->
-        rawId.substringAfterLast('/').substringAfterLast(':').toLongOrNull()
-          ?: throw IllegalArgumentException("视频索引无效，无法安全定位原始视频。")
-      }.distinct()
-      if (ids.isEmpty()) throw IllegalArgumentException("请先选择需要移入回收站的视频。")
-      if (ids.size > TRASH_REQUEST_LIMIT) {
-        throw IllegalArgumentException("单次最多选择 $TRASH_REQUEST_LIMIT 个视频，请分批操作。")
-      }
-
-      val context = appContext.reactContext
-        ?: throw IllegalStateException("PhotoMind Android context is unavailable.")
-      val collection = MediaStore.Video.Media.EXTERNAL_CONTENT_URI
-      val placeholders = ids.joinToString(",") { "?" }
-      val selection = "${MediaStore.Video.Media._ID} IN ($placeholders)"
-      val foundIds = mutableListOf<Long>()
-      context.contentResolver.query(
-        collection,
-        arrayOf(MediaStore.Video.Media._ID),
-        selection,
-        ids.map { it.toString() }.toTypedArray(),
-        null
-      )?.use { cursor ->
-        val idColumn = cursor.getColumnIndexOrThrow(MediaStore.Video.Media._ID)
-        while (cursor.moveToNext()) foundIds.add(cursor.getLong(idColumn))
-      }
-
-      if (foundIds.isEmpty()) {
-        throw IllegalStateException("所选视频已不存在或当前系统无法访问，请重新扫描相册。")
-      }
-      if (foundIds.size != ids.size) {
-        throw IllegalStateException("部分视频已不存在或不可访问。为避免误操作，请重新扫描后再选择。")
-      }
-
-      val uris = foundIds.map { ContentUris.withAppendedId(collection, it) }
-      val request = MediaStore.createTrashRequest(context.contentResolver, uris, true)
-      pendingVideoTrashCount = uris.size
-      pendingVideoTrashAssetIds = assetIds.distinct()
+      if (assetIds.isEmpty()) throw IllegalArgumentException("请先选择需要移入回收站的视频。")
+      if (assetIds.size > TRASH_REQUEST_LIMIT) throw IllegalArgumentException("单次最多选择 $TRASH_REQUEST_LIMIT 个视频，请分批操作。")
+      val context = appContext.reactContext ?: throw IllegalStateException("PhotoMind Android context is unavailable.")
+      val media = resolveTrashMedia(context, assetIds, mediaUris, "video")
+      val request = MediaStore.createTrashRequest(context.contentResolver, media.map { it.uri }, true)
+      pendingVideoTrashCount = media.size
+      pendingVideoTrashAssetIds = media.map { it.assetId }
+      pendingVideoTrashMediaUris = media.map { it.uri.toString() }
       pendingVideoTrashPromise = promise
       try {
-        appContext.throwingActivity.startIntentSenderForResult(
-          request.intentSender,
-          VIDEO_TRASH_REQUEST_CODE,
-          null,
-          0,
-          0,
-          0
-        )
+        appContext.throwingActivity.startIntentSenderForResult(request.intentSender, VIDEO_TRASH_REQUEST_CODE, null, 0, 0, 0)
       } catch (error: Throwable) {
         pendingVideoTrashPromise = null
         pendingVideoTrashCount = 0
         pendingVideoTrashAssetIds = emptyList()
+        pendingVideoTrashMediaUris = emptyList()
         throw error
       }
     }
@@ -227,16 +159,18 @@ class PhotoFeaturesModule : Module() {
       if (payload.requestCode == TRASH_REQUEST_CODE) {
         val promise = pendingTrashPromise
         val expectedIds = pendingTrashAssetIds
+        val expectedUris = pendingTrashMediaUris
         pendingTrashPromise = null
         pendingTrashCount = 0
         pendingTrashAssetIds = emptyList()
+        pendingTrashMediaUris = emptyList()
         if (promise != null) {
           if (payload.resultCode != Activity.RESULT_OK) {
             promise.resolve(mapOf("status" to "cancelled", "count" to 0, "assetIds" to emptyList<String>()))
           } else {
             val result = resolveConfirmedTrashIds(
-              MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-              expectedIds
+              expectedIds,
+              expectedUris
             )
             promise.resolve(result)
           }
@@ -244,16 +178,18 @@ class PhotoFeaturesModule : Module() {
       } else if (payload.requestCode == VIDEO_TRASH_REQUEST_CODE) {
         val promise = pendingVideoTrashPromise
         val expectedIds = pendingVideoTrashAssetIds
+        val expectedUris = pendingVideoTrashMediaUris
         pendingVideoTrashPromise = null
         pendingVideoTrashCount = 0
         pendingVideoTrashAssetIds = emptyList()
+        pendingVideoTrashMediaUris = emptyList()
         if (promise != null) {
           if (payload.resultCode != Activity.RESULT_OK) {
             promise.resolve(mapOf("status" to "cancelled", "count" to 0, "assetIds" to emptyList<String>()))
           } else {
             val result = resolveConfirmedTrashIds(
-              MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
-              expectedIds
+              expectedIds,
+              expectedUris
             )
             promise.resolve(result)
           }
@@ -262,54 +198,97 @@ class PhotoFeaturesModule : Module() {
     }
   }
 
-  private fun resolveConfirmedTrashIds(collection: Uri, expectedAssetIds: List<String>): Map<String, Any> {
+  private data class TrashMedia(val assetId: String, val uri: Uri)
+
+  private fun resolveTrashMedia(
+    context: android.content.Context,
+    assetIds: List<String>,
+    mediaUriStrings: List<String>,
+    expectedType: String
+  ): List<TrashMedia> {
+    if (assetIds.size != mediaUriStrings.size) {
+      throw IllegalArgumentException("媒体索引与原始 URI 数量不匹配，请重新扫描。")
+    }
+    val volumeNames = MediaStore.getExternalVolumeNames(context)
+    val resolved = assetIds.indices.map { index ->
+      val rawUri = Uri.parse(mediaUriStrings[index])
+      val segments = rawUri.pathSegments
+      if (rawUri.scheme != "content" || rawUri.authority != "media" ||
+        segments.size != 4 || segments[1] != expectedType || segments[2] != "media") {
+        throw IllegalArgumentException("媒体 URI 格式或类型不受支持，请重新扫描后再试。")
+      }
+      val requestedId = segments[3].toLongOrNull()
+        ?: throw IllegalArgumentException("媒体 URI 不包含有效的 MediaStore ID。")
+      if (requestedId <= 0L) throw IllegalArgumentException("媒体 URI 不包含有效的 MediaStore ID。")
+
+      val projection = arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.VOLUME_NAME)
+      val actualVolume = context.contentResolver.query(rawUri, projection, null, null, null)?.use { cursor ->
+        if (!cursor.moveToFirst()) throw IllegalStateException("所选媒体已不存在或当前系统无法访问。")
+        val idColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
+        val volumeColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.VOLUME_NAME)
+        if (cursor.getLong(idColumn) != requestedId || cursor.moveToNext()) {
+          throw IllegalStateException("媒体 URI 与索引记录不匹配，请重新扫描。")
+        }
+        cursor.getString(volumeColumn)
+      } ?: throw IllegalStateException("无法解析所选媒体所在的存储卷。")
+
+      if (!volumeNames.contains(actualVolume)) {
+        throw IllegalStateException("无法安全识别媒体所在的外部存储卷，已停止回收站操作。")
+      }
+      val collection = if (expectedType == "images") {
+        MediaStore.Images.Media.getContentUri(actualVolume)
+      } else {
+        MediaStore.Video.Media.getContentUri(actualVolume)
+      }
+      TrashMedia(assetIds[index], ContentUris.withAppendedId(collection, requestedId))
+    }
+    if (resolved.map { it.assetId }.distinct().size != resolved.size ||
+      resolved.map { it.uri }.distinct().size != resolved.size) {
+      throw IllegalArgumentException("所选媒体包含重复或冲突的索引，请重新扫描。")
+    }
+    return resolved
+  }
+
+  private fun resolveConfirmedTrashIds(
+    expectedAssetIds: List<String>,
+    expectedMediaUris: List<String>
+  ): Map<String, Any> {
     return try {
       val context = appContext.reactContext
         ?: throw IllegalStateException("PhotoMind Android context is unavailable.")
-      val numericIds = expectedAssetIds.mapNotNull { raw ->
-        raw.substringAfterLast('/').substringAfterLast(':').toLongOrNull()
-      }.distinct()
-      if (numericIds.isEmpty()) {
-        return mapOf("status" to "unverified", "count" to 0, "assetIds" to emptyList<String>())
+      if (expectedAssetIds.size != expectedMediaUris.size) {
+        throw IllegalStateException("回收站核验信息不完整。")
       }
-      val placeholders = numericIds.joinToString(",") { "?" }
-      val selection = "${MediaStore.MediaColumns.IS_TRASHED}=1 AND ${MediaStore.MediaColumns._ID} IN ($placeholders)"
-      val confirmed = mutableSetOf<Long>()
-      // Trashed rows are hidden from ordinary MediaStore queries by default.
-      // Explicitly include them so the confirmation check can see IS_TRASHED=1.
-      val queryArgs = Bundle().apply {
-        putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_INCLUDE)
-        putString(android.content.ContentResolver.QUERY_ARG_SQL_SELECTION, selection)
-        putStringArray(
-          android.content.ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS,
-          numericIds.map { it.toString() }.toTypedArray()
-        )
-      }
-      val cursor = context.contentResolver.query(
-        collection,
-        arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.IS_TRASHED),
-        queryArgs,
-        null
-      ) ?: throw IllegalStateException("Unable to verify Android trash state.")
-      cursor.use {
-        val idColumn = it.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
-        val trashedColumn = it.getColumnIndexOrThrow(MediaStore.MediaColumns.IS_TRASHED)
-        while (it.moveToNext()) {
-          if (it.getInt(trashedColumn) == 1) confirmed.add(it.getLong(idColumn))
+      val confirmedIds = mutableListOf<String>()
+      expectedAssetIds.indices.forEach { index ->
+        val itemUri = Uri.parse(expectedMediaUris[index])
+        val queryArgs = Bundle().apply {
+          putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_INCLUDE)
         }
-      }
-      val confirmedAssetIds = expectedAssetIds.distinct().filter { raw ->
-        raw.substringAfterLast('/').substringAfterLast(':').toLongOrNull() in confirmed
+        val trashed = context.contentResolver.query(
+          itemUri,
+          arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.IS_TRASHED),
+          queryArgs,
+          null
+        )?.use { cursor ->
+          if (!cursor.moveToFirst()) false
+          else {
+            val idColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
+            val trashedColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.IS_TRASHED)
+            val expectedId = itemUri.lastPathSegment?.toLongOrNull()
+            val matches = cursor.getLong(idColumn) == expectedId && cursor.getInt(trashedColumn) == 1
+            matches && !cursor.moveToNext()
+          }
+        } ?: throw IllegalStateException("Unable to verify Android trash state.")
+        if (trashed) confirmedIds.add(expectedAssetIds[index])
       }
       val status = when {
-        confirmedAssetIds.isEmpty() -> "unverified"
-        confirmedAssetIds.size == expectedAssetIds.distinct().size -> "trashed"
+        confirmedIds.isEmpty() -> "unverified"
+        confirmedIds.size == expectedAssetIds.size -> "trashed"
         else -> "partial"
       }
-      mapOf("status" to status, "count" to confirmedAssetIds.size, "assetIds" to confirmedAssetIds)
+      mapOf("status" to status, "count" to confirmedIds.size, "assetIds" to confirmedIds)
     } catch (_: Throwable) {
-      // The OS may have accepted the request, but without a confirmed IS_TRASHED
-      // state the JS layer must keep every index row and reconcile on a later scan.
       mapOf("status" to "unverified", "count" to 0, "assetIds" to emptyList<String>())
     }
   }
