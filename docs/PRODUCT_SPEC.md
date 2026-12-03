@@ -49,3 +49,10 @@ A private Android photo organizer that scans the device photo library locally, g
 5. The app works offline after installation.
 6. Scanning is incremental and does not require loading all full-resolution images into memory.
 7. Permission denial, partial photo access, unsupported deletion, and low-storage conditions have clear UI states.
+
+
+## Review experience
+
+- Visual similarity candidate groups provide a side-by-side preview of the first two photos, including filename, dimensions, and file size, so users can make a human decision before selecting anything for system trash.
+- Similarity suggestions remain distinct from exact-duplicate confirmation. Perceptual distance is not a quality score and never authorizes automatic deletion.
+- After the Android system confirms a trash request, only the confirmed asset IDs are removed from the local SQLite index; cancelled or failed requests leave the index unchanged.
