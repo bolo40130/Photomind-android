@@ -159,6 +159,14 @@ export function useVideoLibrary() {
     setError(null);
 
     try {
+      // A deliberately started fresh scan supersedes any older interrupted hash
+      // generation; otherwise its ID could point at a partially overwritten index.
+      const previousPendingScanId = await getPendingVideoHashScanId();
+      if (previousPendingScanId) {
+        await clearPendingVideoHashScanId(previousPendingScanId);
+      }
+      if (scanRun.current !== runId) return;
+
       const current = await MediaLibrary.getPermissionsAsync(false, ["video"]);
       let response = current;
       if (!current.granted && current.accessPrivileges !== "limited") {
