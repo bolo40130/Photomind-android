@@ -19,3 +19,17 @@ No build, test, workflow, or APK validation is performed during intermediate dev
 ## Incremental metadata I/O
 
 For each MediaLibrary page, the scanner fetches compact indexed metadata for the page's asset IDs. When modification timestamp and dimensions match, it reuses the stored file size instead of opening a File handle for another metadata stat. New/changed assets and assets with an unknown stored size are checked locally. The MediaLibrary modification timestamp is stored consistently as the change-detection key. This avoids redundant file-stat operations but intentionally does not skip full enumeration: a complete scan still needs to see every accessible asset before stale rows can safely be reconciled.
+
+## Video hash-stage recovery
+
+Video scanning has a separate index and recovery marker. After all accessible video pages have been enumerated and stale-row reconciliation has completed, PhotoMind persists the completed enumeration's scan ID as `pending_video_hash_scan_id` before hashing begins.
+
+On the next app launch:
+- A pending video hash generation is checked before the last completed video generation.
+- Only same-file-size candidates without a stored SHA-256 digest are queried and retried.
+- Each successful digest is committed immediately, so a process death does not discard already completed hashes.
+- The pending marker is removed only after the candidate queue is empty and the generation is promoted to the last completed video scan.
+- A per-file read/hash error, missing native SHA-256 module, or user cancellation leaves the generation unpromoted and the pending marker intact.
+- Starting a deliberate fresh video scan clears an older pending marker first, because a new scan reuses the same asset rows and can supersede that older generation.
+
+This recovery covers the hash stage after full video enumeration. If the app is terminated while MediaLibrary pages are still being enumerated, the next manual scan must enumerate the accessible library again from the first page; MediaLibrary cursors are not treated as durable restart tokens.
