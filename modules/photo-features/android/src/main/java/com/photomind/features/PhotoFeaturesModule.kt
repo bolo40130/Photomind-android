@@ -12,6 +12,7 @@ import androidx.exifinterface.media.ExifInterface
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import java.security.MessageDigest
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.cos
@@ -32,6 +33,9 @@ class PhotoFeaturesModule : Module() {
 
     AsyncFunction("computePerceptualHash") { uriString: String ->
       computeHash(uriString)
+    }
+    AsyncFunction("computeSha256") { uriString: String ->
+      computeSha256(uriString)
     }
 
     AsyncFunction("moveAssetsToTrash") { assetIds: List<String>, promise: Promise ->
@@ -107,6 +111,28 @@ class PhotoFeaturesModule : Module() {
           pendingTrashCount = 0
         }
       }
+    }
+  }
+
+  private fun computeSha256(uriString: String): String {
+    val context = appContext.reactContext
+      ?: throw IllegalStateException("PhotoMind Android context is unavailable.")
+    val uri = Uri.parse(uriString)
+    val digest = MessageDigest.getInstance("SHA-256")
+    val stream = context.contentResolver.openInputStream(uri)
+      ?: throw IllegalArgumentException("Unable to open the selected photo for hashing.")
+
+    stream.use { input ->
+      val buffer = ByteArray(64 * 1024)
+      while (true) {
+        val count = input.read(buffer)
+        if (count < 0) break
+        if (count > 0) digest.update(buffer, 0, count)
+      }
+    }
+
+    return digest.digest().joinToString("") { byte ->
+      "%02x".format(Locale.US, byte.toInt() and 0xff)
     }
   }
 
