@@ -30,13 +30,13 @@
 
 ## Perceptual signatures
 
-- A local Kotlin Expo Module now computes a 64-bit DCT perceptual signature from an image URI without uploading or modifying the source image.
+- A local Kotlin Expo Module computes a 64-bit DCT perceptual signature from an image URI without uploading or modifying the source image. It reads EXIF orientation and applies the corresponding transform before hashing.
 - SQLite stores signatures and exposes bounded pending batches. Users explicitly start the analysis; the hook processes one photo per native call, persists each result, supports cancellation, and builds candidate groups with a BK-tree / Hamming-distance threshold.
 - See [perceptual hash implementation](PERCEPTUAL_HASH.md).
 
 ## Android media removal
 
-- Preferred Android 11+ path: a local Kotlin Expo Module calls `MediaStore.createTrashRequest()` for only the explicitly selected URIs and reports success only after the system consent result.
+- Implemented in code: a local Kotlin Expo Module resolves only explicitly selected MediaStore image IDs, calls `MediaStore.createTrashRequest()`, and reports success only after the system consent result. The UI asks for confirmation before opening the Android prompt and rescans only after approval. Runtime verification remains deferred.
 - Older Android versions require a recoverable permission flow where supported; otherwise the action stays unavailable rather than falling back to permanent deletion.
 - See [Android recoverable trash design](ANDROID_MEDIA_TRASH.md).
 
