@@ -9,7 +9,7 @@ PhotoMind must not call a permanent-delete API as its normal cleanup path. The p
 1. The UI shows the exact number of selected photos and explains that they will be moved to the system trash.
 2. The app passes only the selected MediaStore content URIs to a local Android native module.
 3. The native module creates a request with `MediaStore.createTrashRequest(contentResolver, uris, true)`.
-4. The module launches the returned `PendingIntent` through the current Activity's intent-sender flow.
+4. The module launches the returned `PendingIntent` through the current Activity's `startIntentSenderForResult` flow and handles the response through Expo's `OnActivityResult` listener.
 5. The native operation reports success only after the Activity result is `RESULT_OK`; cancellation or denial must leave the app's selection intact and report that nothing was moved.
 6. On success, the local index is refreshed and the app reports the number of items accepted by the system.
 
@@ -29,7 +29,7 @@ Use the scoped-storage recoverable permission flow where applicable (including `
 
 ## Current native integration
 
-The `PhotoFeatures` Expo Module now includes `moveAssetsToTrash(assetIds)`. It validates numeric legacy MediaStore asset IDs, resolves them against the external image collection, rejects missing/stale selections, caps a single request at 500 images, and launches `MediaStore.createTrashRequest()` through Expo's `RegisterActivityContracts` / `StartIntentSenderForResult` contract. The JS review UI first asks for confirmation, then waits for the native result. Only `RESULT_OK` is treated as success; cancellation leaves the current selection unchanged. On success, the selection is cleared and the photo library is rescanned. Android versions below API 30 and builds without the native module do not offer the operation.
+The `PhotoFeatures` Expo Module now includes `moveAssetsToTrash(assetIds)`. It validates numeric legacy MediaStore asset IDs, resolves them against the external image collection, rejects missing/stale selections, caps a single request at 500 images, and launches `MediaStore.createTrashRequest()` through the current Activity's intent-sender flow and handles the result with Expo's `OnActivityResult` listener. The JS review UI first asks for confirmation, then waits for the native result. Only `RESULT_OK` is treated as success; cancellation leaves the current selection unchanged. On success, the selection is cleared and the photo library is rescanned. Android versions below API 30 and builds without the native module do not offer the operation.
 
 This implementation has not been built or exercised on a device yet. In particular, MediaStore volume/ID mapping and OEM-specific system prompts remain final-acceptance items.
 
