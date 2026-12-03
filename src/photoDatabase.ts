@@ -63,6 +63,33 @@ async function getDatabase() {
   return databasePromise;
 }
 
+export type IndexedPhotoMetadata = {
+  id: string;
+  modificationTime: number;
+  fileSize: number | null;
+  width: number;
+  height: number;
+};
+
+export async function getIndexedPhotoMetadata(assetIds: string[]): Promise<IndexedPhotoMetadata[]> {
+  if (assetIds.length === 0) return [];
+  const db = await getDatabase();
+  const result: IndexedPhotoMetadata[] = [];
+  const batchSize = 400;
+  for (let offset = 0; offset < assetIds.length; offset += batchSize) {
+    const batch = assetIds.slice(offset, offset + batchSize);
+    const placeholders = batch.map(() => "?").join(", ");
+    const rows = await db.getAllAsync<IndexedPhotoMetadata>(`
+      SELECT asset_id AS id, modification_time AS modificationTime,
+        file_size AS fileSize, width, height
+      FROM photos
+      WHERE asset_id IN (${placeholders})
+    `, ...batch);
+    result.push(...rows);
+  }
+  return result;
+}
+
 export async function savePhotoBatch(photos: LocalPhoto[], scanId: string) {
   if (photos.length === 0) return;
   const db = await getDatabase();
