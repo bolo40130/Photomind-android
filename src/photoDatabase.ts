@@ -68,53 +68,55 @@ export async function savePhotoBatch(photos: LocalPhoto[], scanId: string) {
   const db = await getDatabase();
   const indexedAt = Date.now();
 
-  for (const photo of photos) {
-    await db.runAsync(
-      `INSERT INTO photos (
-        asset_id, uri, filename, width, height, creation_time,
-        modification_time, file_size, indexed_at, last_seen_scan_id
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT(asset_id) DO UPDATE SET
-        uri = excluded.uri,
-        filename = excluded.filename,
-        width = excluded.width,
-        height = excluded.height,
-        creation_time = excluded.creation_time,
-        content_hash = CASE
-          WHEN photos.modification_time != excluded.modification_time
-            OR photos.file_size IS NOT excluded.file_size
-            OR photos.width != excluded.width
-            OR photos.height != excluded.height
-          THEN NULL ELSE photos.content_hash END,
-        perceptual_hash = CASE
-          WHEN photos.modification_time != excluded.modification_time
-            OR photos.file_size IS NOT excluded.file_size
-            OR photos.width != excluded.width
-            OR photos.height != excluded.height
-          THEN NULL ELSE photos.perceptual_hash END,
-        perceptual_error = CASE
-          WHEN photos.modification_time != excluded.modification_time
-            OR photos.file_size IS NOT excluded.file_size
-            OR photos.width != excluded.width
-            OR photos.height != excluded.height
-          THEN NULL ELSE photos.perceptual_error END,
-        modification_time = excluded.modification_time,
-        file_size = excluded.file_size,
-        indexed_at = excluded.indexed_at,
-        last_seen_scan_id = excluded.last_seen_scan_id`,
-      photo.id,
-      photo.uri,
-      photo.filename,
-      photo.width,
-      photo.height,
-      photo.creationTime,
-      photo.modificationTime,
-      photo.fileSize ?? null,
-      indexedAt,
-      scanId
-    );
-  }
-}
+  await db.withTransactionAsync(async () => {
+    for (const photo of photos) {
+      await db.runAsync(
+        `INSERT INTO photos (
+          asset_id, uri, filename, width, height, creation_time,
+          modification_time, file_size, indexed_at, last_seen_scan_id
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(asset_id) DO UPDATE SET
+          uri = excluded.uri,
+          filename = excluded.filename,
+          width = excluded.width,
+          height = excluded.height,
+          creation_time = excluded.creation_time,
+          content_hash = CASE
+            WHEN photos.modification_time != excluded.modification_time
+              OR photos.file_size IS NOT excluded.file_size
+              OR photos.width != excluded.width
+              OR photos.height != excluded.height
+            THEN NULL ELSE photos.content_hash END,
+          perceptual_hash = CASE
+            WHEN photos.modification_time != excluded.modification_time
+              OR photos.file_size IS NOT excluded.file_size
+              OR photos.width != excluded.width
+              OR photos.height != excluded.height
+            THEN NULL ELSE photos.perceptual_hash END,
+          perceptual_error = CASE
+            WHEN photos.modification_time != excluded.modification_time
+              OR photos.file_size IS NOT excluded.file_size
+              OR photos.width != excluded.width
+              OR photos.height != excluded.height
+            THEN NULL ELSE photos.perceptual_error END,
+          modification_time = excluded.modification_time,
+          file_size = excluded.file_size,
+          indexed_at = excluded.indexed_at,
+          last_seen_scan_id = excluded.last_seen_scan_id`,
+        photo.id,
+        photo.uri,
+        photo.filename,
+        photo.width,
+        photo.height,
+        photo.creationTime,
+        photo.modificationTime,
+        photo.fileSize ?? null,
+        indexedAt,
+        scanId
+      );
+    }
+  
+  });}
 
 export async function removePhotosFromIndex(assetIds: string[]) {
   const uniqueIds = Array.from(new Set(assetIds.filter((id) => typeof id === "string" && id.length > 0)));
