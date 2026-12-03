@@ -431,7 +431,7 @@ const styles=StyleSheet.create({
   selectionHint:{fontSize:10,color:c.secondary,marginTop:4},
   clearSelection:{paddingHorizontal:13,paddingVertical:8,borderRadius:11,backgroundColor:"#FFFFFF"},
   trashSelectionButton:{paddingHorizontal:12,paddingVertical:9,borderRadius:11,backgroundColor:"#FCE8E8",marginRight:7},
-  trashSelectionText:{fontSize:11,fontWeight:"800",color:"#B42318"},\n  trashSelectionButton:{paddingHorizontal:12,paddingVertical:9,borderRadius:11,backgroundColor:"#FCE8E8",marginRight:7},\n  trashSelectionText:{fontSize:11,fontWeight:"800",color:"#B42318"},
+  trashSelectionText:{fontSize:11,fontWeight:"800",color:"#B42318"},
   clearSelectionText:{fontSize:11,fontWeight:"700",color:c.brand},
   candidateThumb:{flex:1,height:104,borderRadius:11,backgroundColor:c.surfaceMuted},
   candidateFoot:{fontSize:10,color:c.muted,marginTop:10},
