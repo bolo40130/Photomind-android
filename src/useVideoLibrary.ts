@@ -224,7 +224,7 @@ export function useVideoLibrary() {
         const indexedRows = await getIndexedVideoMetadata(page.assets.map((asset) => `${asset.id}::${asset.uri}`));
         const indexedById = new Map(indexedRows.map((row) => [row.id, row]));
         const batch: LocalVideoRecord[] = await Promise.all(page.assets.map(async (asset) => {
-          const known = indexedById.get(asset.id);
+          const known = indexedById.get(`${asset.id}::${asset.uri}`);
           const duration = Math.max(0, asset.duration || 0);
           const unchanged = known !== undefined
             && known.modificationTime === asset.modificationTime
