@@ -377,8 +377,9 @@ class PhotoFeaturesModule : Module() {
           queryArgs,
           null
         )?.use { cursor ->
-          if (!cursor.moveToFirst()) false
-          else {
+          if (!cursor.moveToFirst()) {
+            throw IllegalStateException("Unable to resolve a requested MediaStore row.")
+          } else {
             val idColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
             val trashedColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.IS_TRASHED)
             val expectedId = itemUri.lastPathSegment?.toLongOrNull()
