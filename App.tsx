@@ -183,7 +183,7 @@ function BurstPage({groups, similarityGroups, visualAnalyzing, visualProgress, v
       {groups.map((group)=><View key={group.key} style={styles.candidateCard}>
         <View style={styles.candidateHeader}>
           <View style={{flex:1}}>
-            <Text style={styles.candidateTitle}>{group.photos.length} 张连续拍摄候选</Text>
+            <Text style={styles.candidateTitle}>{group.totalCount} 张连续拍摄候选</Text>
             <Text style={styles.candidateMeta}>{group.width} × {group.height} · {formatBurstDuration(group.startTime,group.endTime)} 秒内</Text>
           </View>
           <View style={styles.pendingPill}><Text style={styles.pendingPillText}>时间线索</Text></View>
@@ -196,7 +196,23 @@ function BurstPage({groups, similarityGroups, visualAnalyzing, visualProgress, v
             </Pressable>
           </View>)}
         </ScrollView>
-        <Text style={styles.candidateFoot}>连拍候选 · 不代表画面内容相似或可互相替代</Text>
+        <Text style={styles.candidateFoot}>连拍候选 · 不代表画面内容相似或可互相替代；已加载 {group.photos.length} / {group.totalCount} 张</Text>
+        {group.photos.length < group.totalCount ? <Pressable
+          disabled={loadingMoreKey === group.key}
+          onPress={async () => {
+            setLoadingMoreKey(group.key);
+            try {
+              await onLoadMore(group.key);
+            } catch {
+              Alert.alert("暂时无法加载", "读取更多照片失败，请稍后重试。");
+            } finally {
+              setLoadingMoreKey(null);
+            }
+          }}
+          style={[styles.visualActionButton, loadingMoreKey === group.key && {opacity:0.55}]}
+        >
+          <Text style={styles.visualActionText}>{loadingMoreKey === group.key ? "正在加载…" : `加载更多（剩余 ${group.totalCount - group.photos.length} 张）`}</Text>
+        </Pressable> : null}
       </View>)}
       <Pressable onPress={onScan} style={styles.rescanButton}><ScanLine size={17} color={c.brand}/><Text style={styles.rescanText}>重新扫描相册</Text></Pressable>
     </>:<>
