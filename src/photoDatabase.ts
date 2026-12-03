@@ -114,6 +114,20 @@ export async function savePhotoBatch(photos: LocalPhoto[], scanId: string) {
   }
 }
 
+export async function removePhotosFromIndex(assetIds: string[]) {
+  const uniqueIds = Array.from(new Set(assetIds.filter((id) => typeof id === "string" && id.length > 0)));
+  if (uniqueIds.length === 0) return;
+
+  const db = await getDatabase();
+  // Keep each statement comfortably below SQLite's bind-parameter limit.
+  const batchSize = 400;
+  for (let offset = 0; offset < uniqueIds.length; offset += batchSize) {
+    const batch = uniqueIds.slice(offset, offset + batchSize);
+    const placeholders = batch.map(() => "?").join(", ");
+    await db.runAsync(`DELETE FROM photos WHERE asset_id IN (${placeholders})`, ...batch);
+  }
+}
+
 export async function removeStaleIndexedPhotos(scanId: string) {
   const db = await getDatabase();
   await db.runAsync("DELETE FROM photos WHERE last_seen_scan_id IS NULL OR last_seen_scan_id != ?", scanId);
