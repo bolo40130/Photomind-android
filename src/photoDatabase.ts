@@ -816,6 +816,30 @@ export async function setLastCompletedVideoScanId(scanId:string) {
   await db.runAsync("INSERT INTO scan_state(state_key,state_value) VALUES('last_completed_video_scan_id',?) ON CONFLICT(state_key) DO UPDATE SET state_value=excluded.state_value",scanId);
 }
 
+export async function setPendingVideoHashScanId(scanId: string) {
+  const db = await getDatabase();
+  await db.runAsync(
+    "INSERT INTO scan_state(state_key,state_value) VALUES('pending_video_hash_scan_id',?) ON CONFLICT(state_key) DO UPDATE SET state_value=excluded.state_value",
+    scanId
+  );
+}
+
+export async function getPendingVideoHashScanId(): Promise<string | null> {
+  const db = await getDatabase();
+  const row = await db.getFirstAsync<{ state_value: string }>(
+    "SELECT state_value FROM scan_state WHERE state_key='pending_video_hash_scan_id'"
+  );
+  return row?.state_value ?? null;
+}
+
+export async function clearPendingVideoHashScanId(scanId: string) {
+  const db = await getDatabase();
+  await db.runAsync(
+    "DELETE FROM scan_state WHERE state_key='pending_video_hash_scan_id' AND state_value=?",
+    scanId
+  );
+}
+
 
 export async function removeVideosFromIndex(assetIds: string[]) {
   const uniqueIds = Array.from(new Set(assetIds.filter((id) => typeof id === "string" && id.length > 0)));
