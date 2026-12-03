@@ -12,7 +12,7 @@ import {
 } from "lucide-react-native";
 import { colors as c } from "./src/theme";
 import { usePhotoLibrary } from "./src/usePhotoLibrary";
-import { moveAssetsToTrash } from "./modules/photo-features/src";
+import { isSystemTrashAvailable, moveAssetsToTrash } from "./modules/photo-features/src";
 import { moveAssetsToTrash } from "./modules/photo-features/src";
 import type { BurstCandidateGroup, MetadataCandidateGroup, MetadataCandidatePhoto } from "./src/photoDatabase";
 import type { PerceptualCandidateGroup } from "./src/perceptualGroups";
@@ -213,6 +213,10 @@ function CategoryPage({similar, candidateGroups, exactDuplicateGroups, burstGrou
   const selectedCount = selectedIds.length;
   const confirmTrash = () => {
     if (selectedIds.length === 0) return;
+    if (!isSystemTrashAvailable()) {
+      Alert.alert("当前系统暂不支持", "安全移入系统回收站需要 Android 11 或更高版本，并且需要包含 PhotoMind 原生模块的安装包。本应用不会改用永久删除。");
+      return;
+    }
     Alert.alert("移入系统回收站", `确定将选中的 ${selectedIds.length} 张照片移入系统回收站？系统还会显示一次确认窗口。`, [
       {text:"再检查一下", style:"cancel"},
       {text:"继续", style:"destructive", onPress:async()=>{
