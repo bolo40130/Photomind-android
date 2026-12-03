@@ -14,6 +14,7 @@ type PhotoFeaturesNativeModule = {
   moveAssetsToTrash(assetIds: string[], mediaUris: string[]): Promise<TrashResult>;
   moveVideoAssetsToTrash(assetIds: string[], mediaUris: string[]): Promise<TrashResult>;
   isSystemTrashAvailable(): boolean;
+  hasDetachedExternalVolumes(): boolean;
 };
 
 let nativeModule: PhotoFeaturesNativeModule | null = null;
@@ -40,6 +41,12 @@ export async function computeSha256(uri: string): Promise<string> {
 
 export function isSystemTrashAvailable() {
   return nativeModule?.isSystemTrashAvailable() === true;
+}
+
+// Without the native volume inventory, stale-row cleanup is conservatively
+// disabled so an unavailable external volume cannot erase its cached index.
+export function hasDetachedExternalVolumes() {
+  return nativeModule?.hasDetachedExternalVolumes() ?? true;
 }
 
 export async function computePerceptualHash(uri: string): Promise<string> {
