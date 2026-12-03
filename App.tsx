@@ -113,7 +113,8 @@ function formatBurstDuration(startTime:number,endTime:number) {
 
 function BurstPage({groups, similarityGroups, visualAnalyzing, visualProgress, visualError, selectedIds, onToggleSelected, onClearSelection, onMoveToTrash, onAnalyze, onCancelAnalyze, onScan, onLoadMore}:{groups:BurstCandidateGroup[];similarityGroups:PerceptualCandidateGroup[];visualAnalyzing:boolean;visualProgress:number;visualError:string|null;selectedIds:string[];onToggleSelected:(id:string)=>void;onClearSelection:()=>void;onMoveToTrash:()=>void;onAnalyze:()=>void;onCancelAnalyze:()=>void;onScan:()=>void;onLoadMore:(groupKey:string)=>Promise<void>}) {
   const [selectedPhoto, setSelectedPhoto] = useState<MetadataCandidatePhoto | null>(null);
-  const [compareGroup, setCompareGroup] = useState<PerceptualCandidateGroup | null>(null);\n  const [loadingMoreKey, setLoadingMoreKey] = useState<string | null>(null);
+  const [compareGroup, setCompareGroup] = useState<PerceptualCandidateGroup | null>(null);
+  const [loadingMoreKey, setLoadingMoreKey] = useState<string | null>(null);
   return <ScrollView contentContainerStyle={styles.content}>
     <Header title="相似照片" subtitle="视觉相似建议与时间线索分开展示，逐组检查"/>
     <View style={styles.visualAnalysisCard}>
