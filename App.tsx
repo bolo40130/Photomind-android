@@ -202,7 +202,7 @@ function BurstPage({groups, similarityGroups, visualAnalyzing, visualProgress, v
           <Pressable onPress={()=>setSelectedPhoto(null)} style={styles.previewClose}><Text style={styles.previewCloseText}>关闭</Text></Pressable>
         </View>
         {selectedPhoto?<Image source={{uri:selectedPhoto.uri}} resizeMode="contain" style={styles.previewImage}/>:null}
-        <Text style={styles.previewHint}>连拍候选预览 · 尚未进行视觉相似度判断</Text>
+        <Text style={styles.previewHint}>照片预览 · 请结合原图和文件信息自行判断</Text>
       </View>
     </Modal>
     <Modal visible={compareGroup !== null} transparent animationType="fade" onRequestClose={() => setCompareGroup(null)}>
@@ -247,8 +247,14 @@ function CategoryPage({similar, candidateGroups, exactDuplicateGroups, burstGrou
           if (result.status === "trashed") {
             // Android completes the trash operation before returning RESULT_OK.
             // Remove confirmed IDs so limited-library scans cannot retain stale rows.
-            await removePhotosFromIndex(selectedIds);
             setSelectedIds([]);
+            try {
+              await removePhotosFromIndex(selectedIds);
+            } catch {
+              Alert.alert("照片已移入回收站", `系统已确认处理 ${result.count} 张照片，但本地索引暂时未能清理。重新扫描后应用会尝试同步。`);
+              onScan();
+              return;
+            }
             Alert.alert("已移入系统回收站", `系统已确认处理 ${result.count} 张照片。你可以在设备相册的回收站中查看。`);
             onScan();
           } else {
