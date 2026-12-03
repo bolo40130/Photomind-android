@@ -14,7 +14,7 @@ import { colors as c } from "./src/theme";
 import { usePhotoLibrary } from "./src/usePhotoLibrary";
 import { useVideoLibrary } from "./src/useVideoLibrary";
 import { getVideoThumbnail, isSystemTrashAvailable, moveAssetsToTrash, moveVideoAssetsToTrash } from "./modules/photo-features/src";
-import { getMediaUrisByIds, removePhotosFromIndex, removeVideosFromIndex, type VideoDuplicateGroup } from "./src/photoDatabase";
+import { createPendingTrashOperation, completePendingTrashOperation, clearPendingTrashOperation, getMediaUrisByIds, removePhotosFromIndex, removeVideosFromIndex, type VideoDuplicateGroup } from "./src/photoDatabase";
 import type { BurstCandidateGroup, MetadataCandidateGroup, MetadataCandidatePhoto } from "./src/photoDatabase";
 import type { PerceptualCandidateGroup } from "./src/perceptualGroups";
 
@@ -290,11 +290,14 @@ function CategoryPage({similar, candidateGroups, exactDuplicateGroups, burstGrou
         try {
           const media = await getMediaUrisByIds("photo", selectedIds);
           if (media.length !== selectedIds.length) throw new Error("部分照片已不在当前索引中，请重新扫描后再选择。");
+          const operationId = await createPendingTrashOperation(
+            "photo", media.map((item) => item.id), media.map((item) => item.uri)
+          );
           const result = await moveAssetsToTrash(media.map((item) => item.id), media.map((item) => item.uri));
           if (result.status === "trashed" || result.status === "partial") {
             const confirmedIds = result.assetIds;
             try {
-              await removePhotosFromIndex(confirmedIds);
+              await completePendingTrashOperation(operationId, confirmedIds);
             } catch {
               Alert.alert("照片已移入回收站", `系统已确认处理 ${confirmedIds.length} 张照片，但本地索引暂时未能清理。重新扫描后应用会尝试同步。`);
               onScan();
@@ -312,6 +315,7 @@ function CategoryPage({similar, candidateGroups, exactDuplicateGroups, burstGrou
             Alert.alert("暂时无法确认结果", "系统已返回操作结果，但 PhotoMind 无法核实哪些照片已进入回收站。索引和选择均予以保留，请重新扫描核对。");
             onScan();
           } else {
+            await clearPendingTrashOperation(operationId);
             Alert.alert("操作已取消", "系统没有移动任何照片。");
           }
         } catch (error) {
@@ -466,11 +470,14 @@ function VideoDuplicatePage({videoCount, groups, scanning, hashing, scannedCount
         try {
           const media = await getMediaUrisByIds("video", selectedIds);
           if (media.length !== selectedIds.length) throw new Error("部分视频已不在当前索引中，请重新扫描后再选择。");
+          const operationId = await createPendingTrashOperation(
+            "video", media.map((item) => item.id), media.map((item) => item.uri)
+          );
           const result = await moveVideoAssetsToTrash(media.map((item) => item.id), media.map((item) => item.uri));
           if (result.status === "trashed" || result.status === "partial") {
             const confirmedIds = result.assetIds;
             try {
-              await removeVideosFromIndex(confirmedIds);
+              await completePendingTrashOperation(operationId, confirmedIds);
             } catch {
               Alert.alert("视频已移入回收站",`系统已确认处理 ${confirmedIds.length} 个视频，但本地索引暂时未能清理。重新扫描后应用会同步。`);
               onScan();
@@ -488,6 +495,7 @@ function VideoDuplicatePage({videoCount, groups, scanning, hashing, scannedCount
             Alert.alert("暂时无法确认结果","系统已返回操作结果，但 PhotoMind 无法核实哪些视频已进入回收站。索引和选择均予以保留，请重新扫描核对。");
             onScan();
           } else {
+            await clearPendingTrashOperation(operationId);
             Alert.alert("操作已取消","系统没有移动任何视频。");
           }
         } catch (e) {
