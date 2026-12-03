@@ -117,7 +117,7 @@ function BurstPage({groups, similarityGroups, visualAnalyzing, visualProgress, v
   const [compareGroup, setCompareGroup] = useState<PerceptualCandidateGroup | null>(null);
   const [loadingMoreKey, setLoadingMoreKey] = useState<string | null>(null);
   return <ScrollView contentContainerStyle={styles.content}>
-    <Header title="相似照片" subtitle="视觉相似建议与时间线索分开展示，逐组检查"/>
+    <Header title="相似照片" subtitle="手动分析画面接近的照片，预览后再决定"/>
     <View style={styles.visualAnalysisCard}>
       <View style={styles.visualAnalysisCopy}>
         <View style={styles.candidateIntroIcon}><Sparkles size={20} color={c.brand}/></View>
@@ -221,11 +221,11 @@ function BurstPage({groups, similarityGroups, visualAnalyzing, visualProgress, v
       <View style={styles.emptyPanel}>
         <View style={styles.emptyArt}><ScanSearch size={42} color={c.brand}/><View style={styles.emptySpark}><Sparkles size={17} color="#A37AD0"/></View></View>
         <Text style={styles.emptyTitle}>还没有整理候选</Text>
-        <Text style={styles.emptyDesc}>先完成相册扫描；视觉相似分析完成后会显示画面相近的照片，连拍候选则按拍摄时间与尺寸单独归组。</Text>
+        <Text style={styles.emptyDesc}>先完成相册扫描，再手动启动视觉分析。经过压缩、缩放或轻微修改的相似图片可能会出现在这里。</Text>
         <Pressable onPress={onScan} style={styles.rescanButton}><ScanLine size={17} color={c.brand}/><Text style={styles.rescanText}>开始扫描</Text></Pressable>
       </View>
     </>}
-    <View style={styles.infoCard}><CircleHelp size={18} color={c.secondary}/><Text style={styles.infoText}>视觉相似组来自本地感知哈希，只是画面接近的整理建议；连拍组则只依据拍摄时间和尺寸筛选。两者都不能证明照片完全相同，请先预览再决定。</Text></View>
+    <View style={styles.infoCard}><CircleHelp size={18} color={c.secondary}/><Text style={styles.infoText}>视觉相似组来自本地感知哈希，只是画面接近的整理建议，不代表文件完全相同。请先预览、对比，再决定是否保留。</Text></View>
     <Modal visible={selectedPhoto !== null} transparent animationType="fade" onRequestClose={()=>setSelectedPhoto(null)}>
       <View style={styles.previewOverlay}>
         <View style={styles.previewHeader}>
@@ -365,7 +365,7 @@ function CategoryPage({similar, candidateGroups, exactDuplicateGroups, burstGrou
         <Text style={styles.emptyDesc}>授权访问照片后，PhotoMind 会在本机分析图片，并把识别结果分组展示在这里。</Text>
         <View style={styles.steps}>
           <View style={styles.step}><View style={styles.stepNumber}><Text style={styles.stepNumberText}>1</Text></View><Text style={styles.stepText}>读取照片信息与缩略图</Text></View>
-          <View style={styles.step}><View style={styles.stepNumber}><Text style={styles.stepNumberText}>2</Text></View><Text style={styles.stepText}>识别重复、相似与连拍</Text></View>
+          <View style={styles.step}><View style={styles.stepNumber}><Text style={styles.stepNumberText}>2</Text></View><Text style={styles.stepText}>识别内容完全相同的照片</Text></View>
           <View style={styles.step}><View style={styles.stepNumber}><Text style={styles.stepNumberText}>3</Text></View><Text style={styles.stepText}>你检查并确认需要整理的照片</Text></View>
         </View>
         <View style={styles.localBadge}><ShieldCheck size={15} color={c.mintInk}/><Text style={styles.localBadgeText}>本地分析 · 不上传照片</Text></View>
