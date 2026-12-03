@@ -9,6 +9,7 @@ import android.media.MediaMetadataRetriever
 import android.util.Base64
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import androidx.exifinterface.media.ExifInterface
@@ -272,13 +273,17 @@ class PhotoFeaturesModule : Module() {
         return mapOf("status" to "unverified", "count" to 0, "assetIds" to emptyList<String>())
       }
       val placeholders = numericIds.joinToString(",") { "?" }
-      val selection = "${MediaStore.MediaColumns._ID} IN ($placeholders)"
+      val selection = "${MediaStore.MediaColumns.IS_TRASHED}=1 AND ${MediaStore.MediaColumns._ID} IN ($placeholders)"
       val confirmed = mutableSetOf<Long>()
+      // Trashed rows are hidden from ordinary MediaStore queries by default.
+      // Explicitly include them so the confirmation check can see IS_TRASHED=1.
+      val queryArgs = Bundle().apply {
+        putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_INCLUDE)
+      }
       val cursor = context.contentResolver.query(
         collection,
         arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.IS_TRASHED),
-        selection,
-        numericIds.map { it.toString() }.toTypedArray(),
+        queryArgs,
         null
       ) ?: throw IllegalStateException("Unable to verify Android trash state.")
       cursor.use {
