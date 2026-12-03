@@ -14,7 +14,7 @@ import { colors as c } from "./src/theme";
 import { usePhotoLibrary } from "./src/usePhotoLibrary";
 import { useVideoLibrary } from "./src/useVideoLibrary";
 import { getVideoThumbnail, isSystemTrashAvailable, moveAssetsToTrash, moveVideoAssetsToTrash } from "./modules/photo-features/src";
-import { removePhotosFromIndex, removeVideosFromIndex, type VideoDuplicateGroup } from "./src/photoDatabase";
+import { getMediaUrisByIds, removePhotosFromIndex, removeVideosFromIndex, type VideoDuplicateGroup } from "./src/photoDatabase";
 import type { BurstCandidateGroup, MetadataCandidateGroup, MetadataCandidatePhoto } from "./src/photoDatabase";
 import type { PerceptualCandidateGroup } from "./src/perceptualGroups";
 
@@ -288,7 +288,9 @@ function CategoryPage({similar, candidateGroups, exactDuplicateGroups, burstGrou
       {text:"再检查一下", style:"cancel"},
       {text:"继续", style:"destructive", onPress:async()=>{
         try {
-          const result = await moveAssetsToTrash(selectedIds);
+          const media = await getMediaUrisByIds("photo", selectedIds);
+          if (media.length !== selectedIds.length) throw new Error("部分照片已不在当前索引中，请重新扫描后再选择。");
+          const result = await moveAssetsToTrash(media.map((item) => item.id), media.map((item) => item.uri));
           if (result.status === "trashed" || result.status === "partial") {
             const confirmedIds = result.assetIds;
             try {
@@ -462,7 +464,9 @@ function VideoDuplicatePage({videoCount, groups, scanning, hashing, scannedCount
       {text:"再检查一下",style:"cancel"},
       {text:"继续",style:"destructive",onPress:async()=>{
         try {
-          const result = await moveVideoAssetsToTrash(selectedIds);
+          const media = await getMediaUrisByIds("video", selectedIds);
+          if (media.length !== selectedIds.length) throw new Error("部分视频已不在当前索引中，请重新扫描后再选择。");
+          const result = await moveVideoAssetsToTrash(media.map((item) => item.id), media.map((item) => item.uri));
           if (result.status === "trashed" || result.status === "partial") {
             const confirmedIds = result.assetIds;
             try {
