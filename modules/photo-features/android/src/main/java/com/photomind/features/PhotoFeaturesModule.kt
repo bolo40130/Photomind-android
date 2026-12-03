@@ -72,7 +72,7 @@ class PhotoFeaturesModule : Module() {
 
       val context = appContext.reactContext
         ?: throw IllegalStateException("PhotoMind Android context is unavailable.")
-      val collection = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
+      val collection = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
       val placeholders = ids.joinToString(",") { "?" }
       val selection = "${MediaStore.Images.Media._ID} IN ($placeholders)"
       val foundIds = mutableListOf<Long>()
