@@ -33,3 +33,13 @@ On the next app launch:
 - Starting a deliberate fresh video scan clears an older pending marker first, because a new scan reuses the same asset rows and can supersede that older generation.
 
 This recovery covers the hash stage after full video enumeration. If the app is terminated while MediaLibrary pages are still being enumerated, the next manual scan must enumerate the accessible library again from the first page; MediaLibrary cursors are not treated as durable restart tokens.
+
+## Video enumeration rollback
+
+Before a fresh video scan changes any indexed asset rows, the current video index and its completed/pending generation IDs are copied into a local SQLite backup table in one transaction.
+
+The backup is retained while MediaLibrary pages are being enumerated. If enumeration is cancelled, permission is denied, or an index write fails, the hook restores the previous rows and scan-state IDs after in-flight page writes settle. If Android kills the process, startup compares the pending hash generation with the ID captured alongside the backup:
+- If the pending ID did not change, enumeration did not reach its durable checkpoint, so the prior index and its scan-state IDs are restored.
+- If a new pending ID was written, full enumeration and stale-row reconciliation reached the checkpoint; the new generation is retained and the backup is discarded.
+
+This protects the previously completed results from partial enumeration. It does not make MediaLibrary pagination resumable: an interrupted enumeration is still restarted from the first page when the user starts another scan.
