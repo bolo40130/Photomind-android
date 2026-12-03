@@ -248,9 +248,10 @@ export function usePhotoLibrary() {
     try {
       if (!scanId) scanId = await getLastCompletedScanId();
     } catch {
-      setVisualError("无法读取本地扫描索引，请先重新扫描相册。");
+      if (visualRun.current === runId) setVisualError("无法读取本地扫描索引，请先重新扫描相册。");
       return;
     }
+    if (visualRun.current !== runId) return;
     if (!scanId) {
       setVisualError("请先完成一次相册扫描，再开始视觉相似分析。");
       return;
