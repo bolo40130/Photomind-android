@@ -186,8 +186,8 @@ function BurstPage({groups, similarityGroups, visualAnalyzing, visualProgress, v
     </>:<>
       <View style={styles.emptyPanel}>
         <View style={styles.emptyArt}><ScanSearch size={42} color={c.brand}/><View style={styles.emptySpark}><Sparkles size={17} color="#A37AD0"/></View></View>
-        <Text style={styles.emptyTitle}>还没有连拍候选</Text>
-        <Text style={styles.emptyDesc}>完成相册扫描后，会根据拍摄时间和图片尺寸筛选连续拍摄的照片。</Text>
+        <Text style={styles.emptyTitle}>还没有整理候选</Text>
+        <Text style={styles.emptyDesc}>先完成相册扫描；视觉相似分析完成后会显示画面相近的照片，连拍候选则按拍摄时间与尺寸单独归组。</Text>
         <Pressable onPress={onScan} style={styles.rescanButton}><ScanLine size={17} color={c.brand}/><Text style={styles.rescanText}>开始扫描</Text></Pressable>
       </View>
     </>}
