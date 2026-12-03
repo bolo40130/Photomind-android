@@ -246,8 +246,18 @@ export type PerceptualHashRecord = {
   perceptualHash: string;
 };
 
-export async function getPerceptualHashRecordsPage(scanId: string, limit = 500, offset = 0) {
+export async function getPerceptualHashRecordsPage(
+  scanId: string,
+  limit = 500,
+  cursor?: { creationTime: number; id: string }
+) {
   const db = await getDatabase();
+  const cursorClause = cursor
+    ? "AND (creation_time < ? OR (creation_time = ? AND asset_id > ?))"
+    : "";
+  const params = cursor
+    ? [scanId, scanId, cursor.creationTime, cursor.creationTime, cursor.id, limit]
+    : [scanId, scanId, limit];
   return db.getAllAsync<PerceptualHashRecord>(`
     SELECT asset_id AS id, creation_time AS creationTime,
       perceptual_hash AS perceptualHash
@@ -263,9 +273,10 @@ export async function getPerceptualHashRecordsPage(scanId: string, limit = 500, 
           HAVING COUNT(*) > 1
         )
       )
+      ${cursorClause}
     ORDER BY creation_time DESC, asset_id ASC
-    LIMIT ? OFFSET ?
-  `, scanId, scanId, limit, offset);
+    LIMIT ?
+  `, ...params);
 }
 
 export async function getPhotosByIds(assetIds: string[]): Promise<MetadataCandidatePhoto[]> {
