@@ -724,6 +724,45 @@ export async function removeStaleIndexedVideos(scanId: string) {
   await db.runAsync("DELETE FROM videos WHERE last_seen_scan_id IS NOT ?", scanId);
 }
 
+// Preserve the last completed video index while a new generation is being
+// enumerated. The backup survives process death and is restored on next launch
+// unless the new generation reached the hash-stage recovery checkpoint.
+export async function beginVideoScanBackup() {
+  const db = await getDatabase();
+  await db.withTransactionAsync(async () => {
+    await db.execAsync("CREATE TABLE IF NOT EXISTS videos_scan_backup AS SELECT * FROM videos WHERE 0");
+    await db.runAsync("DELETE FROM videos_scan_backup");
+    await db.runAsync("INSERT INTO videos_scan_backup SELECT * FROM videos");
+    await db.runAsync(
+      "INSERT INTO scan_state(state_key,state_value) VALUES('video_scan_backup_active','1') ON CONFLICT(state_key) DO UPDATE SET state_value='1'"
+    );
+  });
+}
+
+export async function restoreVideoScanBackup() {
+  const db = await getDatabase();
+  await db.withTransactionAsync(async () => {
+    const marker = await db.getFirstAsync<{ state_value: string }>(
+      "SELECT state_value FROM scan_state WHERE state_key='video_scan_backup_active'"
+    );
+    if (!marker) return;
+    await db.execAsync("CREATE TABLE IF NOT EXISTS videos_scan_backup AS SELECT * FROM videos WHERE 0");
+    await db.runAsync("DELETE FROM videos");
+    await db.runAsync("INSERT INTO videos SELECT * FROM videos_scan_backup");
+    await db.runAsync("DELETE FROM videos_scan_backup");
+    await db.runAsync("DELETE FROM scan_state WHERE state_key='video_scan_backup_active'");
+  });
+}
+
+export async function discardVideoScanBackup() {
+  const db = await getDatabase();
+  await db.withTransactionAsync(async () => {
+    await db.runAsync("DELETE FROM videos_scan_backup");
+    await db.runAsync("DELETE FROM scan_state WHERE state_key='video_scan_backup_active'");
+  });
+}
+
+
 export async function getUnhashedVideoCandidates(scanId: string, limit = 40): Promise<VideoDuplicateItem[]> {
   const db = await getDatabase();
   return db.getAllAsync<VideoDuplicateItem>(
