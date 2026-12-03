@@ -9,6 +9,7 @@ type PhotoFeaturesNativeModule = {
   computePerceptualHash(uri: string): Promise<string>;
   computeSha256(uri: string): Promise<string>;
   moveAssetsToTrash(assetIds: string[]): Promise<TrashResult>;
+  moveVideoAssetsToTrash(assetIds: string[]): Promise<TrashResult>;
   isSystemTrashAvailable(): boolean;
 };
 
@@ -52,4 +53,12 @@ export async function moveAssetsToTrash(assetIds: string[]): Promise<TrashResult
     throw new Error("当前安装包尚未包含系统回收站模块，请使用新版 Android 安装包。");
   }
   return nativeModule.moveAssetsToTrash(assetIds);
+}
+
+export async function moveVideoAssetsToTrash(assetIds: string[]): Promise<TrashResult> {
+  if (!assetIds.length) throw new Error("请先选择需要移入回收站的视频。");
+  if (!nativeModule) {
+    throw new Error("当前安装包尚未包含系统回收站模块，请使用新版 Android 安装包。");
+  }
+  return nativeModule.moveVideoAssetsToTrash(assetIds);
 }
