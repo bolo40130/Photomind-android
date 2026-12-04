@@ -53,9 +53,6 @@ async function getDatabase() {
           indexed_at INTEGER NOT NULL,
           last_seen_scan_id TEXT
         );
-        CREATE INDEX IF NOT EXISTS videos_scan_size ON videos(last_seen_scan_id,file_size);
-        CREATE INDEX IF NOT EXISTS videos_scan_hash ON videos(last_seen_scan_id,content_hash);
-        CREATE INDEX IF NOT EXISTS videos_scan_time ON videos(last_seen_scan_id,creation_time DESC,asset_id ASC);
         CREATE TABLE IF NOT EXISTS video_hash_failures (
           scan_id TEXT NOT NULL,
           asset_id TEXT NOT NULL,
@@ -70,8 +67,6 @@ async function getDatabase() {
           updated_at INTEGER NOT NULL,
           PRIMARY KEY(scan_id, asset_id)
         );
-        CREATE INDEX IF NOT EXISTS video_hash_failures_retry
-          ON video_hash_failures(scan_id, next_retry_at);
         CREATE TABLE IF NOT EXISTS photo_hash_failures (
           scan_id TEXT NOT NULL,
           asset_id TEXT NOT NULL,
@@ -85,8 +80,6 @@ async function getDatabase() {
           updated_at INTEGER NOT NULL,
           PRIMARY KEY(scan_id, asset_id)
         );
-        CREATE INDEX IF NOT EXISTS photo_hash_failures_retry
-          ON photo_hash_failures(scan_id, next_retry_at);
         CREATE TABLE IF NOT EXISTS scan_state (
           state_key TEXT PRIMARY KEY NOT NULL,
           state_value TEXT NOT NULL
@@ -129,6 +122,8 @@ async function getDatabase() {
         { name: "last_seen_scan_id", definition: "TEXT" }
       ]);
       await ensureColumns(db, "photo_hash_failures", [
+        { name: "scan_id", definition: "TEXT NOT NULL DEFAULT ''" },
+        { name: "asset_id", definition: "TEXT NOT NULL DEFAULT ''" },
         { name: "modification_time", definition: "INTEGER NOT NULL DEFAULT 0" },
         { name: "file_size", definition: "INTEGER NOT NULL DEFAULT 0" },
         { name: "width", definition: "INTEGER NOT NULL DEFAULT 0" },
@@ -139,6 +134,8 @@ async function getDatabase() {
         { name: "updated_at", definition: "INTEGER NOT NULL DEFAULT 0" }
       ]);
       await ensureColumns(db, "video_hash_failures", [
+        { name: "scan_id", definition: "TEXT NOT NULL DEFAULT ''" },
+        { name: "asset_id", definition: "TEXT NOT NULL DEFAULT ''" },
         { name: "modification_time", definition: "INTEGER NOT NULL DEFAULT 0" },
         { name: "file_size", definition: "INTEGER NOT NULL DEFAULT 0" },
         { name: "width", definition: "INTEGER NOT NULL DEFAULT 0" },
@@ -150,6 +147,13 @@ async function getDatabase() {
         { name: "updated_at", definition: "INTEGER NOT NULL DEFAULT 0" }
       ]);
       await db.execAsync(`
+        CREATE INDEX IF NOT EXISTS videos_scan_size ON videos(last_seen_scan_id,file_size);
+        CREATE INDEX IF NOT EXISTS videos_scan_hash ON videos(last_seen_scan_id,content_hash);
+        CREATE INDEX IF NOT EXISTS videos_scan_time ON videos(last_seen_scan_id,creation_time DESC,asset_id ASC);
+        CREATE INDEX IF NOT EXISTS video_hash_failures_retry
+          ON video_hash_failures(scan_id, next_retry_at);
+        CREATE INDEX IF NOT EXISTS photo_hash_failures_retry
+          ON photo_hash_failures(scan_id, next_retry_at);
         CREATE INDEX IF NOT EXISTS photos_size_dimensions
           ON photos(file_size, width, height);
         CREATE INDEX IF NOT EXISTS photos_creation_time
