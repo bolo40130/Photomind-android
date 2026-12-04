@@ -291,7 +291,6 @@ export function usePhotoLibrary() {
         // Reconcile stale rows and persist both recovery markers in one SQLite
         // transaction. A process death cannot leave the old generation deleted
         // while the new generation is still unmarked.
-        if (scanRun.current !== runId) break;
         await completePhotoEnumeration(
           scanId,
           response.accessPrivileges !== "limited" && !hasDetachedExternalVolumes()
@@ -366,8 +365,7 @@ export function usePhotoLibrary() {
   const loadMoreSimilarityPhotos = useCallback(async (groupKey: string) => {
     if (similarityPageRequests.current.has(groupKey)) return;
     const similarityGroup = similarityGroups.find((item) => item.key === groupKey);
-    const burstGroup = burstGroups.find((item) => item.key === groupKey);
-    const group = similarityGroup ?? burstGroup;
+    const group = similarityGroup;
     if (!group || group.photos.length >= group.totalCount) return;
 
     similarityPageRequests.current.add(groupKey);
