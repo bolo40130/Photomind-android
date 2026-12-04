@@ -169,7 +169,10 @@ async function getDatabase() {
         CREATE INDEX IF NOT EXISTS photos_scan_size_dimensions
           ON photos(last_seen_scan_id, file_size, width, height);
       `);
-      await db.execAsync(`PRAGMA user_version = ${DATABASE_SCHEMA_VERSION}`);
+      const schemaVersion = await db.getFirstAsync<{ user_version: number }>("PRAGMA user_version");
+      if ((schemaVersion?.user_version ?? 0) < DATABASE_SCHEMA_VERSION) {
+        await db.execAsync(`PRAGMA user_version = ${DATABASE_SCHEMA_VERSION}`);
+      }
       return db;
     })();
   }
