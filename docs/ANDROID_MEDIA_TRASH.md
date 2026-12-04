@@ -65,7 +65,7 @@ The Activity-result Promise and active request code remain in memory and are not
 
 ## Legacy MediaLibrary ID isolation
 
-The app is currently pinned to Expo SDK 54 / expo-media-library 18.1.x and uses the legacy `getAssetsAsync` API. On Android this API exposes a numeric MediaStore ID and a `file://` asset URI; the newer `getAssetContentUriAsync` migration helper is not assumed to exist in this SDK line. The database key therefore combines the numeric ID with the original file URI. Hashing and file-size reads continue using the original file URI, while the native trash resolver uses the pair to locate exactly one matching row on one currently mounted MediaStore volume.
+The app is currently pinned to Expo SDK 54 / expo-media-library 18.2.x and uses the legacy `getAssetsAsync` API. On Android this API exposes a numeric MediaStore ID and a `file://` asset URI; the newer `getAssetContentUriAsync` migration helper is not assumed to exist in this SDK line. The database key therefore combines the numeric ID with the original file URI. Hashing and file-size reads continue using the original file URI, while the native trash resolver uses the pair to locate exactly one matching row on one currently mounted MediaStore volume.
 
 If a storage volume is disconnected or the media has moved, the resolver fails closed. It does not choose another row merely because its numeric ID matches.
 
