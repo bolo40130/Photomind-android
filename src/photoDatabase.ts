@@ -48,7 +48,7 @@ async function ensureHashFailureKeys(
 
 async function getDatabase() {
   if (!databasePromise) {
-    databasePromise = (async () => {
+    const initialization = (async () => {
       const db = await SQLite.openDatabaseAsync(DATABASE_NAME);
       await db.execAsync(`
         PRAGMA journal_mode = WAL;
@@ -205,6 +205,12 @@ async function getDatabase() {
       }
       return db;
     })();
+    // Do not permanently cache a rejected initialization promise. A transient
+    // SQLite open/migration failure must be retryable on the next database call.
+    databasePromise = initialization.catch((error) => {
+      databasePromise = null;
+      throw error;
+    });
   }
   return databasePromise;
 }
