@@ -30,12 +30,6 @@ function Header({title, subtitle}: {title:string; subtitle:string}) {
   </View>;
 }
 
-function PhotoTile({tone, symbol, label}: {tone:string; symbol:string; label:string}) {
-  return <View style={[styles.photoTile,{backgroundColor:tone}]}>
-    <Text style={styles.photoSymbol}>{symbol}</Text>
-    <Text style={styles.photoLabel}>{label}</Text>
-  </View>;
-}
 
 function Metric({icon, value, label, tint}: {icon:React.ReactNode;value:string;label:string;tint:string}) {
   return <View style={styles.metric}>
@@ -247,7 +241,7 @@ function BurstPage({groups, similarityGroups, visualAnalyzing, visualProgress, v
   </ScrollView>;
 }
 
-function CategoryPage({similar, candidateGroups, exactDuplicateGroups, burstGroups, similarityGroups, visualAnalyzing, visualProgress, visualError, onAnalyze, onCancelAnalyze, onScan, onLoadMore}:{similar:boolean;candidateGroups:MetadataCandidateGroup[];exactDuplicateGroups:MetadataCandidateGroup[];burstGroups:BurstCandidateGroup[];similarityGroups:PerceptualCandidateGroup[];visualAnalyzing:boolean;visualProgress:number;visualError:string|null;onAnalyze:()=>void;onCancelAnalyze:()=>void;onScan:()=>void;onLoadMore:(groupKey:string)=>Promise<void>;onLoadMoreDuplicate:(groupKey:string,kind:"exact"|"candidate")=>Promise<void>}) {
+function CategoryPage({similar, candidateGroups, exactDuplicateGroups, burstGroups, similarityGroups, visualAnalyzing, visualProgress, visualError, onAnalyze, onCancelAnalyze, onScan, onLoadMore, onLoadMoreDuplicate}:{similar:boolean;candidateGroups:MetadataCandidateGroup[];exactDuplicateGroups:MetadataCandidateGroup[];burstGroups:BurstCandidateGroup[];similarityGroups:PerceptualCandidateGroup[];visualAnalyzing:boolean;visualProgress:number;visualError:string|null;onAnalyze:()=>void;onCancelAnalyze:()=>void;onScan:()=>void;onLoadMore:(groupKey:string)=>Promise<void>;onLoadMoreDuplicate:(groupKey:string,kind:"exact"|"candidate")=>Promise<void>}) {
   const [selectedPhoto, setSelectedPhoto] = useState<MetadataCandidatePhoto | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [loadingDuplicateKey, setLoadingDuplicateKey] = useState<string | null>(null);
@@ -577,7 +571,7 @@ export default function App() {
       {tab==="首页"?<Home navigate={setTab} photoCount={library.totalCount} videoCount={videoLibrary.totalCount} videoDuplicateGroupCount={videoLibrary.duplicateGroups.length} candidateGroupCount={library.candidateGroups.length} exactDuplicateGroupCount={library.exactDuplicateGroups.length} similarityGroupCount={library.similarityGroups.length} hashing={library.hashing} hashingCount={library.hashingCount} photos={library.photos} scanning={library.scanning} scannedCount={library.scannedCount} error={library.error} permission={library.permission} onScan={library.scan} onCancel={library.cancelScan}/>:tab==="重复照片"?<CategoryPage similar={false} candidateGroups={library.candidateGroups} exactDuplicateGroups={library.exactDuplicateGroups} burstGroups={[]} similarityGroups={[]} visualAnalyzing={false} visualProgress={0} visualError={null} onLoadMore={library.loadMoreSimilarityPhotos} onLoadMoreDuplicate={library.loadMoreDuplicatePhotos} onAnalyze={()=>{}} onCancelAnalyze={()=>{}} onScan={library.scan}/>:tab==="相似照片"?<CategoryPage similar={true} candidateGroups={[]} exactDuplicateGroups={[]} burstGroups={[]} similarityGroups={library.similarityGroups} visualAnalyzing={library.visualAnalyzing} visualProgress={library.visualProgress} visualError={library.visualError} onLoadMore={library.loadMoreSimilarityPhotos} onLoadMoreDuplicate={library.loadMoreDuplicatePhotos} onAnalyze={library.analyzeVisualSimilarity} onCancelAnalyze={library.cancelVisualAnalysis} onScan={library.scan}/>:tab==="重复视频"?<VideoDuplicatePage videoCount={videoLibrary.totalCount} groups={videoLibrary.duplicateGroups} scanning={videoLibrary.scanning} hashing={videoLibrary.hashing} scannedCount={videoLibrary.scannedCount} hashingCount={videoLibrary.hashingCount} error={videoLibrary.error} permission={videoLibrary.permission} onScan={videoLibrary.scan} onCancel={videoLibrary.cancelScan} onLoadMore={videoLibrary.loadMoreDuplicateVideos}/>:<SettingsPage/>}
     </View>
     <View style={styles.tabBar}>{tabs.map(t=><Pressable key={t.name} onPress={()=>setTab(t.name)} style={styles.tabItem}>
-      <View style={[styles.tabIcon,tab===t.name&&styles.tabIconActive]}>{React.cloneElement(t.icon as React.ReactElement,{color:tab===t.name?c.brand:c.muted})}</View>
+      <View style={[styles.tabIcon,tab===t.name&&styles.tabIconActive]}>{React.cloneElement(t.icon as React.ReactElement<{color?: string}>,{color:tab===t.name?c.brand:c.muted})}</View>
       <Text style={[styles.tabText,tab===t.name&&styles.tabTextActive]}>{t.name}</Text>
     </Pressable>)}</View>
   </SafeAreaView>;
