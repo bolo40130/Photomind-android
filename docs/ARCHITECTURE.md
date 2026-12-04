@@ -10,6 +10,7 @@ v1.0 is a local duplicate organizer for photos and videos, with an optional manu
 - **Detection:** metadata prefilter, then native streaming SHA-256 for exact duplicates; native pHash for optional visual similarity.
 - **Review:** exact duplicate groups and visual-similarity suggestions are distinct review flows. Only confirmed exact duplicate groups may enter the exact-duplicate deletion flow.
 - **Storage:** local SQLite metadata and hashes; never copy media files into the database.
+- **Schema compatibility:** initialize the local database with explicit column migrations for both media tables and their hash-failure queues; create indexes only after the required columns exist, then record the schema generation with SQLite `user_version`.
 
 ## Scan pipelines
 
