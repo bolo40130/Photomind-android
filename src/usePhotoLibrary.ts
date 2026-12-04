@@ -97,6 +97,7 @@ export function usePhotoLibrary() {
   const recoveryReady = useRef(false);
   const visualRun = useRef(0);
   const duplicatePageRequests = useRef(new Set<string>());
+  const similarityPageRequests = useRef(new Set<string>());
 
   useEffect(() => {
     let active = true;
@@ -364,32 +365,38 @@ export function usePhotoLibrary() {
   }, []);
 
   const loadMoreSimilarityPhotos = useCallback(async (groupKey: string) => {
+    if (similarityPageRequests.current.has(groupKey)) return;
     const similarityGroup = similarityGroups.find((item) => item.key === groupKey);
     const burstGroup = burstGroups.find((item) => item.key === groupKey);
     const group = similarityGroup ?? burstGroup;
     if (!group || group.photos.length >= group.totalCount) return;
 
-    const nextIds = group.photoIds.slice(
-      group.photos.length,
-      Math.min(group.photos.length + PERCEPTUAL_DISPLAY_LIMIT, group.totalCount)
-    );
-    if (nextIds.length === 0) return;
+    similarityPageRequests.current.add(groupKey);
+    try {
+      const nextIds = group.photoIds.slice(
+        group.photos.length,
+        Math.min(group.photos.length + PERCEPTUAL_DISPLAY_LIMIT, group.totalCount)
+      );
+      if (nextIds.length === 0) return;
 
-    const nextPhotos = await getPhotosByIds(nextIds);
-    const byId = new Map(nextPhotos.map((photo) => [photo.id, photo]));
-    const orderedPhotos = nextIds
-      .map((id) => byId.get(id))
-      .filter((photo): photo is NonNullable<typeof photo> => photo !== undefined);
+      const nextPhotos = await getPhotosByIds(nextIds);
+      const byId = new Map(nextPhotos.map((photo) => [photo.id, photo]));
+      const orderedPhotos = nextIds
+        .map((id) => byId.get(id))
+        .filter((photo): photo is NonNullable<typeof photo> => photo !== undefined);
 
-    if (similarityGroup) {
-      setSimilarityGroups((current) => current.map((item) => {
-        if (item.key !== groupKey) return item;
-        const existingIds = new Set(item.photos.map((photo) => photo.id));
-        return {
-          ...item,
-          photos: item.photos.concat(orderedPhotos.filter((photo) => !existingIds.has(photo.id)))
-        };
-      }));
+      if (similarityGroup) {
+        setSimilarityGroups((current) => current.map((item) => {
+          if (item.key !== groupKey) return item;
+          const existingIds = new Set(item.photos.map((photo) => photo.id));
+          return {
+            ...item,
+            photos: item.photos.concat(orderedPhotos.filter((photo) => !existingIds.has(photo.id)))
+          };
+        }));
+      }
+    } finally {
+      similarityPageRequests.current.delete(groupKey);
     }
   }, [similarityGroups]);
 
