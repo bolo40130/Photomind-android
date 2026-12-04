@@ -278,7 +278,15 @@ function CategoryPage({similar, candidateGroups, exactDuplicateGroups, burstGrou
           const assetIds = media.map((item) => item.id);
           const resolvedUris = await resolveTrashMediaUris(assetIds, media.map((item) => item.uri), "photo");
           const operationId = await createPendingTrashOperation("photo", assetIds, resolvedUris);
-          const result = await moveAssetsToTrash(assetIds, resolvedUris);
+          let result;
+          try {
+            result = await moveAssetsToTrash(assetIds, resolvedUris);
+          } catch (error) {
+            // A rejected native setup call means no system confirmation result was delivered.
+            // Remove only this intent; ambiguous completed requests return "unverified" instead.
+            await clearPendingTrashOperation(operationId);
+            throw error;
+          }
           if (result.status === "trashed" || result.status === "partial") {
             const confirmedIds = result.assetIds;
             try {
@@ -458,7 +466,15 @@ function VideoDuplicatePage({videoCount, groups, scanning, hashing, scannedCount
           const assetIds = media.map((item) => item.id);
           const resolvedUris = await resolveTrashMediaUris(assetIds, media.map((item) => item.uri), "video");
           const operationId = await createPendingTrashOperation("video", assetIds, resolvedUris);
-          const result = await moveVideoAssetsToTrash(assetIds, resolvedUris);
+          let result;
+          try {
+            result = await moveVideoAssetsToTrash(assetIds, resolvedUris);
+          } catch (error) {
+            // A rejected native setup call means no system confirmation result was delivered.
+            // Ambiguous completed requests return "unverified" and keep the recovery marker.
+            await clearPendingTrashOperation(operationId);
+            throw error;
+          }
           if (result.status === "trashed" || result.status === "partial") {
             const confirmedIds = result.assetIds;
             try {
