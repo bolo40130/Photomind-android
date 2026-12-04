@@ -23,6 +23,8 @@ PhotoMind is a private, Android-first app for organizing duplicate photos and vi
 - Android Kotlin Expo Module for bounded streaming SHA-256, perceptual hashes, and recoverable system trash requests.
 
 ## Development
+
+The final Android release APK build entrypoint is `npm run android:release`. It runs Expo prebuild for Android and then Gradle `assembleRelease`; this command is reserved for the formal APK build stage and must not be run during source integration.
 - Main product specification: [docs/PRODUCT_SPEC.md](docs/PRODUCT_SPEC.md)
 - Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - Android trash design: [docs/ANDROID_MEDIA_TRASH.md](docs/ANDROID_MEDIA_TRASH.md)
