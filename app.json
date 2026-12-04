@@ -11,7 +11,8 @@
       "versionCode": 1,
       "permissions": [
         "READ_MEDIA_IMAGES",
-        "READ_MEDIA_VISUAL_USER_SELECTED"
+        "READ_MEDIA_VISUAL_USER_SELECTED",
+        "READ_MEDIA_VIDEO"
       ],
       "adaptiveIcon": {
         "backgroundColor": "#F4F5F7"
@@ -24,7 +25,8 @@
           "photosPermission": "PhotoMind 需要访问照片，以便在本机识别重复和相似图片。",
           "savePhotosPermission": false,
           "granularPermissions": [
-            "photo"
+            "photo",
+            "video"
           ]
         }
       ]
