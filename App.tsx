@@ -131,14 +131,6 @@ function BurstPage({groups, similarityGroups, visualAnalyzing, visualProgress, v
       {visualError?<Text style={styles.errorNote}>{visualError}</Text>:null}
     </View>
     {(groups.length>0 || similarityGroups.length>0)?<>
-      {selectedIds.length>0?<View style={styles.selectionBar}>
-        <View style={{flex:1}}>
-          <Text style={styles.selectionTitle}>已标记 {selectedIds.length} 张照片</Text>
-          <Text style={styles.selectionHint}>将由 Android 系统再次确认后移入回收站</Text>
-        </View>
-        <Pressable onPress={onMoveToTrash} style={styles.trashSelectionButton}><Text style={styles.trashSelectionText}>移入回收站</Text></Pressable>
-        <Pressable onPress={onClearSelection} style={styles.clearSelection}><Text style={styles.clearSelectionText}>清空</Text></Pressable>
-      </View>:null}
       {groups.length>0?<View style={styles.candidateIntro}>
         <View style={styles.candidateIntroIcon}><Layers3 size={20} color={c.mintInk}/></View>
         <View style={{flex:1}}>
@@ -158,9 +150,6 @@ function BurstPage({groups, similarityGroups, visualAnalyzing, visualProgress, v
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.candidatePhotos}>
           {group.photos.map((photo)=><View key={photo.id} style={styles.selectablePhoto}>
             <Pressable onPress={()=>setSelectedPhoto(photo)}><Image source={{uri:photo.uri}} style={styles.candidateThumb}/></Pressable>
-            <Pressable onPress={()=>onToggleSelected(photo.id)} style={[styles.photoSelectButton,selectedIds.includes(photo.id)&&styles.photoSelectButtonActive]}>
-              <CheckCircle2 size={20} color={selectedIds.includes(photo.id)?c.brand:"#FFFFFF"} fill={selectedIds.includes(photo.id)?"#FFFFFF":"transparent"}/>
-            </Pressable>
           </View>)}
         </ScrollView>
         <Text style={styles.candidateFoot}>视觉相似候选 · 不是完全重复结论，请逐张检查；已加载 {group.photos.length} / {group.totalCount} 张</Text>
@@ -192,9 +181,6 @@ function BurstPage({groups, similarityGroups, visualAnalyzing, visualProgress, v
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.candidatePhotos}>
           {group.photos.map((photo)=><View key={photo.id} style={styles.selectablePhoto}>
             <Pressable onPress={()=>setSelectedPhoto(photo)}><Image source={{uri:photo.uri}} style={styles.candidateThumb}/></Pressable>
-            <Pressable onPress={()=>onToggleSelected(photo.id)} style={[styles.photoSelectButton,selectedIds.includes(photo.id)&&styles.photoSelectButtonActive]}>
-              <CheckCircle2 size={20} color={selectedIds.includes(photo.id)?c.brand:"#FFFFFF"} fill={selectedIds.includes(photo.id)?"#FFFFFF":"transparent"}/>
-            </Pressable>
           </View>)}
         </ScrollView>
         <Text style={styles.candidateFoot}>连拍候选 · 不代表画面内容相似或可互相替代；已加载 {group.photos.length} / {group.totalCount} 张</Text>
