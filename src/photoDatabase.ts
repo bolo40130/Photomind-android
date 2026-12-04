@@ -396,6 +396,43 @@ export async function removePhotosFromIndex(assetIds: string[]) {
   }
 }
 
+export async function completePhotoEnumeration(scanId: string, reconcileStale: boolean) {
+  const db = await getDatabase();
+  await db.withTransactionAsync(async () => {
+    if (reconcileStale) {
+      await db.runAsync(
+        "DELETE FROM photos WHERE last_seen_scan_id IS NULL OR last_seen_scan_id != ?",
+        scanId
+      );
+      // Retry metadata is retained only for unchanged assets in this generation.
+      await db.runAsync(
+        `DELETE FROM photo_hash_failures
+         WHERE scan_id != ? OR NOT EXISTS (
+           SELECT 1 FROM photos p
+           WHERE p.asset_id=photo_hash_failures.asset_id
+             AND p.last_seen_scan_id=photo_hash_failures.scan_id
+             AND p.modification_time=photo_hash_failures.modification_time
+             AND p.file_size=photo_hash_failures.file_size
+             AND p.width=photo_hash_failures.width
+             AND p.height=photo_hash_failures.height
+         )`,
+        scanId
+      );
+    }
+    // Commit stale reconciliation and both recovery markers atomically. If the
+    // process dies, startup sees either the old complete generation or this one.
+    await db.runAsync(
+      "INSERT INTO scan_state(state_key,state_value) VALUES('pending_photo_hash_scan_id',?) ON CONFLICT(state_key) DO UPDATE SET state_value=excluded.state_value",
+      scanId
+    );
+    await db.runAsync(
+      "INSERT INTO scan_state(state_key,state_value) VALUES('last_completed_scan_id',?) ON CONFLICT(state_key) DO UPDATE SET state_value=excluded.state_value",
+      scanId
+    );
+    await db.runAsync("DELETE FROM scan_state WHERE state_key IN ('active_scan_id','active_scan_count')");
+  });
+}
+
 export async function removeStaleIndexedPhotos(scanId: string) {
   const db = await getDatabase();
   await db.withTransactionAsync(async () => {
