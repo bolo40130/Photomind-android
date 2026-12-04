@@ -35,6 +35,9 @@ jobs:
       - name: Install pinned npm
         run: npm install --global npm@10.8.2
 
+      - name: Inspect resolved Lucide peer requirements
+        run: npm view lucide-react-native@0.577.0 peerDependencies --json
+
       - name: Generate package-lock.json from package.json
         run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
 
