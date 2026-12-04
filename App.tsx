@@ -105,7 +105,7 @@ function formatBurstDuration(startTime:number,endTime:number) {
   return (startTime > 100_000_000_000 ? elapsed / 1000 : elapsed).toFixed(1);
 }
 
-function BurstPage({groups, similarityGroups, visualAnalyzing, visualProgress, visualError, onAnalyze, onCancelAnalyze, onScan, onLoadMore}:{groups:BurstCandidateGroup[];similarityGroups:PerceptualCandidateGroup[];visualAnalyzing:boolean;visualProgress:number;visualError:string|null;onAnalyze:()=>void;onCancelAnalyze:()=>void;onScan:()=>void;onLoadMore:(groupKey:string)=>Promise<void>;onLoadMoreDuplicate:(groupKey:string,kind:"exact"|"candidate")=>Promise<void>}) {
+function BurstPage({groups, similarityGroups, visualAnalyzing, visualProgress, visualError, onAnalyze, onCancelAnalyze, onScan, onLoadMore}:{groups:BurstCandidateGroup[];similarityGroups:PerceptualCandidateGroup[];visualAnalyzing:boolean;visualProgress:number;visualError:string|null;onAnalyze:()=>void;onCancelAnalyze:()=>void;onScan:()=>void;onLoadMore:(groupKey:string)=>Promise<void>}) {
   const [selectedPhoto, setSelectedPhoto] = useState<MetadataCandidatePhoto | null>(null);
   const [compareGroup, setCompareGroup] = useState<PerceptualCandidateGroup | null>(null);
   const [loadingMoreKey, setLoadingMoreKey] = useState<string | null>(null);
