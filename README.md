@@ -2,7 +2,7 @@
 
 PhotoMind is a private, Android-first app for organizing duplicate photos and videos locally, with an optional manual visual-similarity tool for photos.
 
-## v1.0 product focus
+## Release target: v1.0.0
 - Exact duplicate photos: metadata prefilter + local SHA-256 confirmation.
 - Visual similarity photos: optional manual pHash analysis for resized, recompressed, or slightly changed images; suggestions only, never automatic deletion.
 - Exact duplicate videos: file-size prefilter + local SHA-256 confirmation.
@@ -27,4 +27,4 @@ PhotoMind is a private, Android-first app for organizing duplicate photos and vi
 - Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - Android trash design: [docs/ANDROID_MEDIA_TRASH.md](docs/ANDROID_MEDIA_TRASH.md)
 
-Automated workflow checks, APK builds, and runtime validation are intentionally deferred until final integration, as requested. Do not trigger GitHub Actions during intermediate development.
+The release identity is frozen at version 1.0.0 (Android versionCode 1). Automated workflow checks, APK builds, and runtime validation remain deferred until the dedicated build and acceptance stages. Do not trigger GitHub Actions during intermediate development.
