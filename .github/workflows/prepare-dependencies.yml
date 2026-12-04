@@ -6,6 +6,7 @@ on:
       - feature/local-library-scan
     paths:
       - "package.json"
+      - "package-lock.json"
       - ".github/workflows/prepare-dependencies.yml"
   workflow_dispatch:
 
@@ -43,6 +44,9 @@ jobs:
 
       - name: Verify clean dependency installation
         run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Run TypeScript static checks
+        run: npm run typecheck
 
       - name: Commit generated lockfile
         run: |
