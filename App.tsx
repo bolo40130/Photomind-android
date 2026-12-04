@@ -547,7 +547,7 @@ function SettingsPage() {
     ["隐私保护","所有分析在本机完成"],
     ["删除方式","手动选择，并二次确认"],
     ["外观主题","跟随系统（可扩展浅色 / 深色）"],
-    ["关于 PhotoMind","版本 0.1.0 · 开发中"]
+    ["关于 PhotoMind","版本 1.0.0"]
   ];
   return <ScrollView contentContainerStyle={styles.content}>
     <Header title="设置" subtitle="管理扫描、隐私与应用偏好"/>
