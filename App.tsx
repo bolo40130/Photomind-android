@@ -86,9 +86,9 @@ function Home({navigate, photoCount, videoCount, videoDuplicateGroupCount, photo
     <View style={styles.metricsCard}>
       <Metric icon={<Images size={19} color={c.brand}/>} value={photoCount===null?"—":String(photoCount)} label="照片数量" tint={c.brandSoft}/>
       <View style={styles.metricDivider}/>
-      <Metric icon={<HardDrive size={19} color={c.mintInk}/>} value="—" label="占用空间" tint={c.mint}/>
+      <Metric icon={<Film size={19} color={c.mintInk}/>} value={videoCount===null?"—":String(videoCount)} label="视频数量" tint={c.mint}/>
       <View style={styles.metricDivider}/>
-      <Metric icon={<Copy size={19} color={c.amberInk}/>} value="—" label="可整理项目" tint={c.amber}/>
+      <Metric icon={<Copy size={19} color={c.amberInk}/>} value={String(exactDuplicateGroupCount+videoDuplicateGroupCount)} label="已确认重复组" tint={c.amber}/>
     </View>
     <View style={styles.sectionHeading}><Text style={styles.sectionTitle}>智能整理</Text><Text style={styles.sectionHint}>安全 · 手动确认</Text></View>
     <ActionCard icon={<Copy size={21} color={c.brand}/>} title="重复照片" desc="通过 SHA-256 找出内容完全相同的照片" count={exactDuplicateGroupCount>0?`${exactDuplicateGroupCount}组已确认`:candidateGroupCount>0?`${candidateGroupCount}组待校验`:"待扫描"} color={c.brandSoft} onPress={()=>{navigate("重复照片");if(photoCount===null)onScan();}}/>
