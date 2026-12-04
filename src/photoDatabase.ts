@@ -506,12 +506,12 @@ export async function getUnhashedPerceptualPhotos(scanId: string, limit = 30) {
       AND perceptual_error IS NULL
       AND width > 0 AND height > 0
       AND (
-        content_hash IS NULL OR content_hash NOT IN (
-          SELECT content_hash
-          FROM photos
-          WHERE last_seen_scan_id = ? AND content_hash IS NOT NULL
-          GROUP BY content_hash
-          HAVING COUNT(*) > 1
+        content_hash IS NULL OR NOT EXISTS (
+          SELECT 1
+          FROM photos AS duplicate
+          WHERE duplicate.last_seen_scan_id = photos.last_seen_scan_id
+            AND duplicate.content_hash = photos.content_hash
+            AND duplicate.asset_id != photos.asset_id
         )
       )
     ORDER BY creation_time DESC
@@ -572,12 +572,12 @@ export async function getPerceptualHashRecordsPage(
     WHERE last_seen_scan_id = ?
       AND perceptual_hash IS NOT NULL
       AND (
-        content_hash IS NULL OR content_hash NOT IN (
-          SELECT content_hash
-          FROM photos
-          WHERE last_seen_scan_id = ? AND content_hash IS NOT NULL
-          GROUP BY content_hash
-          HAVING COUNT(*) > 1
+        content_hash IS NULL OR NOT EXISTS (
+          SELECT 1
+          FROM photos AS duplicate
+          WHERE duplicate.last_seen_scan_id = photos.last_seen_scan_id
+            AND duplicate.content_hash = photos.content_hash
+            AND duplicate.asset_id != photos.asset_id
         )
       )
       ${cursorClause}
