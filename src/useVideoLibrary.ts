@@ -28,6 +28,25 @@ import { recoverPendingTrashOperations } from "./trashRecovery";
 
 const PAGE_SIZE = 80;
 const HASH_BATCH_SIZE = 20;
+const VIDEO_METADATA_CONCURRENCY = 4;
+
+async function mapWithConcurrency<T, R>(
+  items: T[],
+  concurrency: number,
+  mapper: (item: T, index: number) => Promise<R>
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let nextIndex = 0;
+  const workerCount = Math.min(Math.max(1, concurrency), items.length);
+  await Promise.all(Array.from({ length: workerCount }, async () => {
+    while (true) {
+      const index = nextIndex++;
+      if (index >= items.length) return;
+      results[index] = await mapper(items[index], index);
+    }
+  }));
+  return results;
+}
 
 type VideoHashResult = "complete" | "failed" | "unavailable" | "cancelled";
 
@@ -82,6 +101,7 @@ export function useVideoLibrary() {
   const [activeScanId, setActiveScanId] = useState<string | null>(null);
   const scanRun = useRef(0);
   const recoveryReady = useRef(false);
+  const duplicatePageRequests = useRef(new Set<string>());
 
   const refreshGroups = useCallback(async (scanId: string) => {
     const groups = await getExactDuplicateVideoGroups(scanId);
@@ -158,17 +178,23 @@ export function useVideoLibrary() {
   }, []);
 
   const loadMoreDuplicateVideos = useCallback(async (groupKey: string) => {
+    if (duplicatePageRequests.current.has(groupKey)) return;
     const group = duplicateGroups.find((item) => item.key === groupKey);
     if (!group || group.videos.length >= group.totalCount) return;
-    const scanId = activeScanId ?? await getLastCompletedVideoScanId();
-    if (!scanId) return;
-    const next = await getMoreDuplicateVideoItems(scanId, groupKey, group.videos.length, 24);
-    if (next.length === 0) return;
-    setDuplicateGroups((current) => current.map((item) => {
-      if (item.key !== groupKey) return item;
-      const known = new Set(item.videos.map((video) => video.id));
-      return {...item,videos:item.videos.concat(next.filter((video)=>!known.has(video.id)))};
-    }));
+    duplicatePageRequests.current.add(groupKey);
+    try {
+      const scanId = activeScanId ?? await getLastCompletedVideoScanId();
+      if (!scanId) return;
+      const next = await getMoreDuplicateVideoItems(scanId, groupKey, group.videos.length, 24);
+      if (next.length === 0) return;
+      setDuplicateGroups((current) => current.map((item) => {
+        if (item.key !== groupKey) return item;
+        const known = new Set(item.videos.map((video) => video.id));
+        return {...item,videos:item.videos.concat(next.filter((video)=>!known.has(video.id)))};
+      }));
+    } finally {
+      duplicatePageRequests.current.delete(groupKey);
+    }
   }, [activeScanId, duplicateGroups]);
 
   const scan = useCallback(async () => {
@@ -227,7 +253,7 @@ export function useVideoLibrary() {
 
         const indexedRows = await getIndexedVideoMetadata(page.assets.map((asset) => `${asset.id}::${asset.uri}`));
         const indexedById = new Map(indexedRows.map((row) => [row.id, row]));
-        const batch: LocalVideoRecord[] = await Promise.all(page.assets.map(async (asset) => {
+        const batch: LocalVideoRecord[] = await mapWithConcurrency(page.assets, VIDEO_METADATA_CONCURRENCY, async (asset) => {
           const known = indexedById.get(`${asset.id}::${asset.uri}`);
           const duration = Math.max(0, asset.duration || 0);
           const unchanged = known !== undefined
@@ -265,7 +291,7 @@ export function useVideoLibrary() {
             duration,
             fileSize
           };
-        }));
+        });
 
         setVideos((previous) => previous.length >= 40
           ? previous
