@@ -2,7 +2,7 @@ import * as SQLite from "expo-sqlite";
 import type { LocalPhoto } from "./usePhotoLibrary";
 
 const DATABASE_NAME = "photomind.db";
-const DATABASE_SCHEMA_VERSION = 1;
+const DATABASE_SCHEMA_VERSION = 2;
 let databasePromise: Promise<SQLite.SQLiteDatabase> | null = null;
 
 async function ensureColumns(
@@ -16,6 +16,34 @@ async function ensureColumns(
     if (known.has(column.name)) continue;
     await db.execAsync(`ALTER TABLE ${table} ADD COLUMN ${column.name} ${column.definition}`);
   }
+}
+
+// Older installations may have created these retry tables before their
+// composite key was enforced. Adding columns alone does not recreate a SQLite
+// primary key, so deduplicate legacy rows and install an explicit unique index.
+async function ensureHashFailureKeys(
+  db: SQLite.SQLiteDatabase,
+  table: "photo_hash_failures" | "video_hash_failures",
+  indexName: "photo_hash_failures_key" | "video_hash_failures_key"
+) {
+  await db.execAsync(`
+    DELETE FROM ${table}
+    WHERE rowid IN (
+      SELECT older.rowid
+      FROM ${table} older
+      WHERE EXISTS (
+        SELECT 1 FROM ${table} newer
+        WHERE newer.scan_id = older.scan_id
+          AND newer.asset_id = older.asset_id
+          AND (
+            newer.updated_at > older.updated_at
+            OR (newer.updated_at = older.updated_at AND newer.rowid > older.rowid)
+          )
+      )
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS ${indexName}
+      ON ${table}(scan_id, asset_id);
+  `);
 }
 
 async function getDatabase() {
@@ -146,6 +174,8 @@ async function getDatabase() {
         { name: "next_retry_at", definition: "INTEGER NOT NULL DEFAULT 0" },
         { name: "updated_at", definition: "INTEGER NOT NULL DEFAULT 0" }
       ]);
+      await ensureHashFailureKeys(db, "photo_hash_failures", "photo_hash_failures_key");
+      await ensureHashFailureKeys(db, "video_hash_failures", "video_hash_failures_key");
       await db.execAsync(`
         CREATE INDEX IF NOT EXISTS videos_scan_size ON videos(last_seen_scan_id,file_size);
         CREATE INDEX IF NOT EXISTS videos_scan_hash ON videos(last_seen_scan_id,content_hash);
