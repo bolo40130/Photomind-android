@@ -22,7 +22,7 @@ For each MediaLibrary page, the scanner fetches compact indexed metadata for the
 
 ## Photo hash-stage recovery
 
-After the complete photo enumeration and stale-row reconciliation succeed, PhotoMind writes the generation to `pending_photo_hash_scan_id` before promoting it to the last completed enumeration. Each successful SHA-256 digest is saved immediately. On app launch, a pending photo hash generation is resumed before the previous completed generation is displayed.
+After the complete photo enumeration, PhotoMind reconciles stale rows (when the permission and mounted-volume state allow it), writes `pending_photo_hash_scan_id`, promotes the generation to the last completed enumeration, and clears the active scan marker in one SQLite transaction. A process death therefore leaves either the previous generation intact or the new enumeration checkpoint fully committed; it cannot strand the database between stale-row deletion and recovery-marker creation. Each successful SHA-256 digest is saved immediately. On app launch, a pending photo hash generation is resumed before the previous completed generation is displayed.
 
 The pending photo marker is cleared only when no eligible duplicate candidates remain and there are no current-signature hash failures. Unreadable photos are recorded with their media signature and bounded retry delay, while other candidates continue. If Android terminates the app, the next launch resumes the remaining candidate queue without repeating full MediaLibrary enumeration. If the native hash module is unavailable, the marker remains for a later installation that includes it. Database write failures abort recovery rather than being recorded as media-read failures.
 
