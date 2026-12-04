@@ -2,7 +2,21 @@ import * as SQLite from "expo-sqlite";
 import type { LocalPhoto } from "./usePhotoLibrary";
 
 const DATABASE_NAME = "photomind.db";
+const DATABASE_SCHEMA_VERSION = 1;
 let databasePromise: Promise<SQLite.SQLiteDatabase> | null = null;
+
+async function ensureColumns(
+  db: SQLite.SQLiteDatabase,
+  table: string,
+  definitions: Array<{ name: string; definition: string }>
+) {
+  const columns = await db.getAllAsync<{ name: string }>(`PRAGMA table_info(${table})`);
+  const known = new Set(columns.map((column) => column.name));
+  for (const column of definitions) {
+    if (known.has(column.name)) continue;
+    await db.execAsync(`ALTER TABLE ${table} ADD COLUMN ${column.name} ${column.definition}`);
+  }
+}
 
 async function getDatabase() {
   if (!databasePromise) {
@@ -85,19 +99,56 @@ async function getDatabase() {
           created_at INTEGER NOT NULL
         );
       `);
-      const columns = await db.getAllAsync<{ name: string }>("PRAGMA table_info(photos)");
-      if (!columns.some((column) => column.name === "last_seen_scan_id")) {
-        await db.execAsync("ALTER TABLE photos ADD COLUMN last_seen_scan_id TEXT");
-      }
-      if (!columns.some((column) => column.name === "modification_time")) {
-        await db.execAsync("ALTER TABLE photos ADD COLUMN modification_time INTEGER NOT NULL DEFAULT 0");
-      }
-      if (!columns.some((column) => column.name === "perceptual_hash")) {
-        await db.execAsync("ALTER TABLE photos ADD COLUMN perceptual_hash TEXT");
-      }
-      if (!columns.some((column) => column.name === "perceptual_error")) {
-        await db.execAsync("ALTER TABLE photos ADD COLUMN perceptual_error TEXT");
-      }
+      // Upgrade older local databases in place. CREATE TABLE IF NOT EXISTS does not
+      // add columns to an existing table, so keep photo and video schemas explicit.
+      await ensureColumns(db, "photos", [
+        { name: "uri", definition: "TEXT NOT NULL DEFAULT ''" },
+        { name: "filename", definition: "TEXT NOT NULL DEFAULT ''" },
+        { name: "width", definition: "INTEGER NOT NULL DEFAULT 0" },
+        { name: "height", definition: "INTEGER NOT NULL DEFAULT 0" },
+        { name: "creation_time", definition: "INTEGER NOT NULL DEFAULT 0" },
+        { name: "modification_time", definition: "INTEGER NOT NULL DEFAULT 0" },
+        { name: "file_size", definition: "INTEGER" },
+        { name: "content_hash", definition: "TEXT" },
+        { name: "perceptual_hash", definition: "TEXT" },
+        { name: "perceptual_error", definition: "TEXT" },
+        { name: "indexed_at", definition: "INTEGER NOT NULL DEFAULT 0" },
+        { name: "last_seen_scan_id", definition: "TEXT" }
+      ]);
+      await ensureColumns(db, "videos", [
+        { name: "uri", definition: "TEXT NOT NULL DEFAULT ''" },
+        { name: "filename", definition: "TEXT NOT NULL DEFAULT ''" },
+        { name: "width", definition: "INTEGER NOT NULL DEFAULT 0" },
+        { name: "height", definition: "INTEGER NOT NULL DEFAULT 0" },
+        { name: "creation_time", definition: "INTEGER NOT NULL DEFAULT 0" },
+        { name: "modification_time", definition: "INTEGER NOT NULL DEFAULT 0" },
+        { name: "duration", definition: "REAL NOT NULL DEFAULT 0" },
+        { name: "file_size", definition: "INTEGER" },
+        { name: "content_hash", definition: "TEXT" },
+        { name: "indexed_at", definition: "INTEGER NOT NULL DEFAULT 0" },
+        { name: "last_seen_scan_id", definition: "TEXT" }
+      ]);
+      await ensureColumns(db, "photo_hash_failures", [
+        { name: "modification_time", definition: "INTEGER NOT NULL DEFAULT 0" },
+        { name: "file_size", definition: "INTEGER NOT NULL DEFAULT 0" },
+        { name: "width", definition: "INTEGER NOT NULL DEFAULT 0" },
+        { name: "height", definition: "INTEGER NOT NULL DEFAULT 0" },
+        { name: "error_message", definition: "TEXT NOT NULL DEFAULT ''" },
+        { name: "attempts", definition: "INTEGER NOT NULL DEFAULT 1" },
+        { name: "next_retry_at", definition: "INTEGER NOT NULL DEFAULT 0" },
+        { name: "updated_at", definition: "INTEGER NOT NULL DEFAULT 0" }
+      ]);
+      await ensureColumns(db, "video_hash_failures", [
+        { name: "modification_time", definition: "INTEGER NOT NULL DEFAULT 0" },
+        { name: "file_size", definition: "INTEGER NOT NULL DEFAULT 0" },
+        { name: "width", definition: "INTEGER NOT NULL DEFAULT 0" },
+        { name: "height", definition: "INTEGER NOT NULL DEFAULT 0" },
+        { name: "duration", definition: "REAL NOT NULL DEFAULT 0" },
+        { name: "error_message", definition: "TEXT NOT NULL DEFAULT ''" },
+        { name: "attempts", definition: "INTEGER NOT NULL DEFAULT 1" },
+        { name: "next_retry_at", definition: "INTEGER NOT NULL DEFAULT 0" },
+        { name: "updated_at", definition: "INTEGER NOT NULL DEFAULT 0" }
+      ]);
       await db.execAsync(`
         CREATE INDEX IF NOT EXISTS photos_size_dimensions
           ON photos(file_size, width, height);
@@ -114,6 +165,7 @@ async function getDatabase() {
         CREATE INDEX IF NOT EXISTS photos_scan_size_dimensions
           ON photos(last_seen_scan_id, file_size, width, height);
       `);
+      await db.execAsync(`PRAGMA user_version = ${DATABASE_SCHEMA_VERSION}`);
       return db;
     })();
   }
