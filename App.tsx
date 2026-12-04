@@ -111,7 +111,7 @@ function formatBurstDuration(startTime:number,endTime:number) {
   return (startTime > 100_000_000_000 ? elapsed / 1000 : elapsed).toFixed(1);
 }
 
-function BurstPage({groups, similarityGroups, visualAnalyzing, visualProgress, visualError, selectedIds, onToggleSelected, onClearSelection, onMoveToTrash, onAnalyze, onCancelAnalyze, onScan, onLoadMore}:{groups:BurstCandidateGroup[];similarityGroups:PerceptualCandidateGroup[];visualAnalyzing:boolean;visualProgress:number;visualError:string|null;selectedIds:string[];onToggleSelected:(id:string)=>void;onClearSelection:()=>void;onMoveToTrash:()=>void;onAnalyze:()=>void;onCancelAnalyze:()=>void;onScan:()=>void;onLoadMore:(groupKey:string)=>Promise<void>;onLoadMoreDuplicate:(groupKey:string,kind:"exact"|"candidate")=>Promise<void>}) {
+function BurstPage({groups, similarityGroups, visualAnalyzing, visualProgress, visualError, onAnalyze, onCancelAnalyze, onScan, onLoadMore}:{groups:BurstCandidateGroup[];similarityGroups:PerceptualCandidateGroup[];visualAnalyzing:boolean;visualProgress:number;visualError:string|null;onAnalyze:()=>void;onCancelAnalyze:()=>void;onScan:()=>void;onLoadMore:(groupKey:string)=>Promise<void>;onLoadMoreDuplicate:(groupKey:string,kind:"exact"|"candidate")=>Promise<void>}) {
   const [selectedPhoto, setSelectedPhoto] = useState<MetadataCandidatePhoto | null>(null);
   const [compareGroup, setCompareGroup] = useState<PerceptualCandidateGroup | null>(null);
   const [loadingMoreKey, setLoadingMoreKey] = useState<string | null>(null);
@@ -309,7 +309,7 @@ function CategoryPage({similar, candidateGroups, exactDuplicateGroups, burstGrou
       }}
     ]);
   };
-  if (similar) return <BurstPage groups={burstGroups} similarityGroups={similarityGroups} visualAnalyzing={visualAnalyzing} visualProgress={visualProgress} visualError={visualError} selectedIds={selectedIds} onToggleSelected={toggleSelected} onClearSelection={()=>setSelectedIds([])} onMoveToTrash={confirmTrash} onAnalyze={onAnalyze} onCancelAnalyze={onCancelAnalyze} onScan={onScan} onLoadMore={onLoadMore}/>;
+  if (similar) return <BurstPage groups={burstGroups} similarityGroups={similarityGroups} visualAnalyzing={visualAnalyzing} visualProgress={visualProgress} visualError={visualError} onAnalyze={onAnalyze} onCancelAnalyze={onCancelAnalyze} onScan={onScan} onLoadMore={onLoadMore}/>;
   const hasResults = !similar && (candidateGroups.length > 0 || exactDuplicateGroups.length > 0);
   return <ScrollView contentContainerStyle={styles.content}>
     <Header title={similar?"相似照片":"重复照片"} subtitle={similar?"挑选最满意的一张，整理相似与连拍照片":"先筛选疑似重复项，再进行内容校验"}/>
