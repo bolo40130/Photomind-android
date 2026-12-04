@@ -278,7 +278,7 @@ function CategoryPage({similar, candidateGroups, exactDuplicateGroups, burstGrou
           const assetIds = media.map((item) => item.id);
           const resolvedUris = await resolveTrashMediaUris(assetIds, media.map((item) => item.uri), "photo");
           const operationId = await createPendingTrashOperation("photo", assetIds, resolvedUris);
-          let result;
+          let result: Awaited<ReturnType<typeof moveAssetsToTrash>>;
           try {
             result = await moveAssetsToTrash(assetIds, resolvedUris);
           } catch (error) {
@@ -466,7 +466,7 @@ function VideoDuplicatePage({videoCount, groups, scanning, hashing, scannedCount
           const assetIds = media.map((item) => item.id);
           const resolvedUris = await resolveTrashMediaUris(assetIds, media.map((item) => item.uri), "video");
           const operationId = await createPendingTrashOperation("video", assetIds, resolvedUris);
-          let result;
+          let result: Awaited<ReturnType<typeof moveVideoAssetsToTrash>>;
           try {
             result = await moveVideoAssetsToTrash(assetIds, resolvedUris);
           } catch (error) {
