@@ -36,8 +36,8 @@ async function ensureHashFailureKeys(
         WHERE newer.scan_id = older.scan_id
           AND newer.asset_id = older.asset_id
           AND (
-            newer.updated_at > older.updated_at
-            OR (newer.updated_at = older.updated_at AND newer.rowid > older.rowid)
+            COALESCE(newer.updated_at, 0) > COALESCE(older.updated_at, 0)
+            OR (COALESCE(newer.updated_at, 0) = COALESCE(older.updated_at, 0) AND newer.rowid > older.rowid)
           )
       )
     );
