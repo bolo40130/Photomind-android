@@ -73,6 +73,14 @@ jobs:
           "$APKSIGNER" verify --verbose "$APK"
           sha256sum "$APK"
 
+      - name: Upload Release APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PhotoMind-Android-Release-${{ github.sha }}
+          path: android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Boot Android emulator and smoke-test APK
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -80,6 +88,7 @@ jobs:
           arch: x86_64
           profile: pixel_2
           disable-animations: true
+          env: ANDROID_I_WANT_MY_TCG=yes
           script: |
             adb install -r android/app/build/outputs/apk/release/app-release.apk
             adb shell monkey -p com.photomind.gallery 1
@@ -90,10 +99,3 @@ jobs:
               exit 1
             fi
 
-      - name: Upload Release APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: PhotoMind-Android-Release-${{ github.sha }}
-          path: android/app/build/outputs/apk/release/app-release.apk
-          if-no-files-found: error
-          retention-days: 7
