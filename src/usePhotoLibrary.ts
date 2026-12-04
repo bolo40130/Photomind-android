@@ -6,7 +6,7 @@ import {
   getDuplicateGroupPhotosPage,
   getLastCompletedScanId,
   getPendingPhotoHashScanId,
-  setPendingPhotoHashScanId,
+  completePhotoEnumeration,
   clearPendingPhotoHashScanId,
   getIndexedPhotoMetadata,
   getInterruptedScan,
@@ -19,7 +19,7 @@ import {
   getUnhashedPerceptualPhotos,
   markPerceptualHashError,
   resetPerceptualHashErrors,
-  removeStaleIndexedPhotos,
+
   saveContentHash,
   savePhotoHashFailure,
   getPhotoHashFailureCount,
@@ -288,15 +288,14 @@ export function usePhotoLibrary() {
       }
 
       if (scanRun.current === runId && !hasNextPage && !indexWarningShown) {
-        if (response.accessPrivileges !== "limited" && !hasDetachedExternalVolumes()) {
-          await removeStaleIndexedPhotos(scanId);
-        }
-        // Cancellation during stale-row reconciliation must not promote a partial generation.
+        // Reconcile stale rows and persist both recovery markers in one SQLite
+        // transaction. A process death cannot leave the old generation deleted
+        // while the new generation is still unmarked.
         if (scanRun.current !== runId) break;
-        // Persist the hash-stage checkpoint before marking enumeration complete.
-        // Startup can then resume hashing without requiring another full library scan.
-        await setPendingPhotoHashScanId(scanId);
-        await setLastCompletedScanId(scanId);
+        await completePhotoEnumeration(
+          scanId,
+          response.accessPrivileges !== "limited" && !hasDetachedExternalVolumes()
+        );
         setActiveScanId(scanId);
         const [initialCandidates, initialExact] = await Promise.all([
           getMetadataDuplicateCandidates(scanId),
