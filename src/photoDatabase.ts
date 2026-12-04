@@ -540,10 +540,12 @@ export async function getUnhashedCandidatePhotos(scanId: string, limit = 50) {
     width: number;
     height: number;
     creationTime: number;
+    modificationTime: number;
     fileSize: number;
   }>(`
     SELECT p.asset_id AS id, p.uri, p.filename, p.width, p.height,
-      p.creation_time AS creationTime, p.file_size AS fileSize
+      p.creation_time AS creationTime, p.modification_time AS modificationTime,
+      p.file_size AS fileSize
     FROM photos p
     WHERE p.last_seen_scan_id = ?
       AND p.content_hash IS NULL
