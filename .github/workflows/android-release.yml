@@ -18,13 +18,14 @@ permissions:
   contents: read
 
 concurrency:
-  group: photomind-android-release-${{ github.ref }}
+  group: photomind-android-release-v2-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   build-release-apk:
     name: Prebuild, compile and verify Android APK
     runs-on: ubuntu-latest
+    timeout-minutes: 35
     steps:
       - name: Check out development branch
         uses: actions/checkout@v4
