@@ -373,6 +373,9 @@ function CategoryPage({similar, candidateGroups, exactDuplicateGroups, burstGrou
         <View style={styles.emptyArt}><ScanSearch size={42} color={c.brand}/><View style={styles.emptySpark}><Sparkles size={17} color="#A37AD0"/></View></View>
         <Text style={styles.emptyTitle}>还没有扫描结果</Text>
         <Text style={styles.emptyDesc}>授权访问照片后，PhotoMind 会在本机分析图片，并把识别结果分组展示在这里。</Text>
+        <Pressable onPress={onScan} style={styles.visualActionButton}>
+          <Text style={styles.visualActionText}>开始扫描照片</Text>
+        </Pressable>
         <View style={styles.steps}>
           <View style={styles.step}><View style={styles.stepNumber}><Text style={styles.stepNumberText}>1</Text></View><Text style={styles.stepText}>读取照片信息与缩略图</Text></View>
           <View style={styles.step}><View style={styles.stepNumber}><Text style={styles.stepNumberText}>2</Text></View><Text style={styles.stepText}>识别内容完全相同的照片</Text></View>
@@ -537,18 +540,25 @@ function VideoDuplicatePage({videoCount, groups, scanning, hashing, scannedCount
   </ScrollView>;
 }
 
-function SettingsPage() {
+function SettingsPage({onScanPhotos,onScanVideos,onAnalyzeSimilarity}:{onScanPhotos:()=>void;onScanVideos:()=>void;onAnalyzeSimilarity:()=>void}) {
   const rows=[
-    ["扫描范围","照片与视频分开扫描、独立整理"],
-    ["隐私保护","所有分析在本机完成"],
-    ["删除方式","手动选择，并二次确认"],
-    ["外观主题","跟随系统（可扩展浅色 / 深色）"],
-    ["关于 PhotoMind","版本 1.0.0"]
+    ["扫描范围","照片与视频分别扫描，互不混合。请使用下方快捷操作启动扫描。"],
+    ["隐私保护","所有扫描、哈希和视觉分析均在本机完成，不上传媒体。"],
+    ["删除保护","仅允许手动选择已确认的完全重复项，并由 Android 系统再次确认。此安全保护不可关闭。"],
+    ["关于 PhotoMind","版本 1.0.0 · Android 本地相册整理"]
   ];
   return <ScrollView contentContainerStyle={styles.content}>
-    <Header title="设置" subtitle="管理扫描、隐私与应用偏好"/>
+    <Header title="设置" subtitle="可执行操作与应用安全规则"/>
+    <Text style={styles.sectionTitle}>快捷操作</Text>
+    <Text style={styles.settingDesc}>这些按钮会直接进入对应功能并启动任务，不再只是展示说明。</Text>
+    <View style={{marginTop:14}}>
+      <ActionCard icon={<Images size={21} color={c.brand}/>} title="扫描照片" desc="读取照片并查找内容完全相同的文件" count="立即开始" color={c.brandSoft} onPress={onScanPhotos}/>
+      <ActionCard icon={<Film size={21} color={c.brand}/>} title="扫描视频" desc="独立读取视频并查找完全重复文件" count="立即开始" color={c.mint} onPress={onScanVideos}/>
+      <ActionCard icon={<Sparkles size={21} color={c.brand}/>} title="视觉相似分析" desc="手动分析画面接近的照片，不会自动删除" count="手动启动" color={c.brandSoft} onPress={onAnalyzeSimilarity}/>
+    </View>
+    <Text style={[styles.sectionTitle,{marginTop:18,marginBottom:12}]}>固定安全规则</Text>
     <View style={styles.settingsCard}>{rows.map((item,i)=><View key={item[0]} style={[styles.settingRow,i===rows.length-1&&{borderBottomWidth:0}]}>
-      <View style={{flex:1}}><Text style={styles.settingTitle}>{item[0]}</Text><Text style={styles.settingDesc}>{item[1]}</Text></View><ChevronRight size={18} color={c.muted}/>
+      <View style={{flex:1}}><Text style={styles.settingTitle}>{item[0]}</Text><Text style={styles.settingDesc}>{item[1]}</Text></View>
     </View>)}</View>
     <View style={styles.privacyLarge}><ShieldCheck size={24} color={c.mintInk}/><Text style={styles.privacyLargeTitle}>你的照片始终由你掌控</Text><Text style={styles.privacyLargeDesc}>不上传、不自动删除。所有清理操作都需要你亲自选择和确认。</Text></View>
   </ScrollView>;
@@ -568,7 +578,7 @@ export default function App() {
   return <SafeAreaView style={styles.safe} edges={["top","left","right"]}>
     <StatusBar barStyle="dark-content" backgroundColor={c.background}/>
     <View style={{flex:1}}>
-      {tab==="首页"?<Home navigate={setTab} photoCount={library.totalCount} videoCount={videoLibrary.totalCount} videoDuplicateGroupCount={videoLibrary.duplicateGroups.length} candidateGroupCount={library.candidateGroups.length} exactDuplicateGroupCount={library.exactDuplicateGroups.length} similarityGroupCount={library.similarityGroups.length} hashing={library.hashing} hashingCount={library.hashingCount} photos={library.photos} scanning={library.scanning} scannedCount={library.scannedCount} error={library.error} permission={library.permission} onScan={library.scan} onCancel={library.cancelScan}/>:tab==="重复照片"?<CategoryPage similar={false} candidateGroups={library.candidateGroups} exactDuplicateGroups={library.exactDuplicateGroups} burstGroups={[]} similarityGroups={[]} visualAnalyzing={false} visualProgress={0} visualError={null} onLoadMore={library.loadMoreSimilarityPhotos} onLoadMoreDuplicate={library.loadMoreDuplicatePhotos} onAnalyze={()=>{}} onCancelAnalyze={()=>{}} onScan={library.scan}/>:tab==="相似照片"?<CategoryPage similar={true} candidateGroups={[]} exactDuplicateGroups={[]} burstGroups={[]} similarityGroups={library.similarityGroups} visualAnalyzing={library.visualAnalyzing} visualProgress={library.visualProgress} visualError={library.visualError} onLoadMore={library.loadMoreSimilarityPhotos} onLoadMoreDuplicate={library.loadMoreDuplicatePhotos} onAnalyze={library.analyzeVisualSimilarity} onCancelAnalyze={library.cancelVisualAnalysis} onScan={library.scan}/>:tab==="重复视频"?<VideoDuplicatePage videoCount={videoLibrary.totalCount} groups={videoLibrary.duplicateGroups} scanning={videoLibrary.scanning} hashing={videoLibrary.hashing} scannedCount={videoLibrary.scannedCount} hashingCount={videoLibrary.hashingCount} error={videoLibrary.error} permission={videoLibrary.permission} onScan={videoLibrary.scan} onCancel={videoLibrary.cancelScan} onLoadMore={videoLibrary.loadMoreDuplicateVideos}/>:<SettingsPage/>}
+      {tab==="首页"?<Home navigate={setTab} photoCount={library.totalCount} videoCount={videoLibrary.totalCount} videoDuplicateGroupCount={videoLibrary.duplicateGroups.length} candidateGroupCount={library.candidateGroups.length} exactDuplicateGroupCount={library.exactDuplicateGroups.length} similarityGroupCount={library.similarityGroups.length} hashing={library.hashing} hashingCount={library.hashingCount} photos={library.photos} scanning={library.scanning} scannedCount={library.scannedCount} error={library.error} permission={library.permission} onScan={library.scan} onCancel={library.cancelScan}/>:tab==="重复照片"?<CategoryPage similar={false} candidateGroups={library.candidateGroups} exactDuplicateGroups={library.exactDuplicateGroups} burstGroups={[]} similarityGroups={[]} visualAnalyzing={false} visualProgress={0} visualError={null} onLoadMore={library.loadMoreSimilarityPhotos} onLoadMoreDuplicate={library.loadMoreDuplicatePhotos} onAnalyze={()=>{}} onCancelAnalyze={()=>{}} onScan={library.scan}/>:tab==="相似照片"?<CategoryPage similar={true} candidateGroups={[]} exactDuplicateGroups={[]} burstGroups={[]} similarityGroups={library.similarityGroups} visualAnalyzing={library.visualAnalyzing} visualProgress={library.visualProgress} visualError={library.visualError} onLoadMore={library.loadMoreSimilarityPhotos} onLoadMoreDuplicate={library.loadMoreDuplicatePhotos} onAnalyze={library.analyzeVisualSimilarity} onCancelAnalyze={library.cancelVisualAnalysis} onScan={library.scan}/>:tab==="重复视频"?<VideoDuplicatePage videoCount={videoLibrary.totalCount} groups={videoLibrary.duplicateGroups} scanning={videoLibrary.scanning} hashing={videoLibrary.hashing} scannedCount={videoLibrary.scannedCount} hashingCount={videoLibrary.hashingCount} error={videoLibrary.error} permission={videoLibrary.permission} onScan={videoLibrary.scan} onCancel={videoLibrary.cancelScan} onLoadMore={videoLibrary.loadMoreDuplicateVideos}/>:<SettingsPage onScanPhotos={()=>{setTab("重复照片");library.scan();}} onScanVideos={()=>{setTab("重复视频");videoLibrary.scan();}} onAnalyzeSimilarity={()=>{setTab("相似照片");library.analyzeVisualSimilarity();}}/>}
     </View>
     <View style={styles.tabBar}>{tabs.map(t=><Pressable key={t.name} onPress={()=>setTab(t.name)} style={styles.tabItem}>
       <View style={[styles.tabIcon,tab===t.name&&styles.tabIconActive]}>{React.cloneElement(t.icon as React.ReactElement<{color?: string}>,{color:tab===t.name?c.brand:c.muted})}</View>
