@@ -59,7 +59,7 @@ function PhotoScanControl({photoCount,scanComplete,scanning,hashing,scannedCount
     ? `正在校验重复候选 · 已处理 ${hashingCount} 张`
     : scanning
       ? `正在读取照片 · ${scannedCount} / ${photoCount ?? "…"} 张`
-      : photoCount === null ? "尚未扫描照片" : `最近一次扫描已读取 ${photoCount} 张照片`;
+      : photoCount === null ? "尚未扫描照片" : scanComplete ? `最近一次扫描完成 · 已读取 ${photoCount} 张照片` : "上次扫描尚未完成，可重新扫描";
   return <View style={styles.visualAnalysisCard}>
     <View style={styles.visualAnalysisCopy}>
       <View style={styles.candidateIntroIcon}><Images size={20} color={c.brand}/></View>
