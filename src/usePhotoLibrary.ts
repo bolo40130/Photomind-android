@@ -84,6 +84,7 @@ export function usePhotoLibrary() {
   const [photos, setPhotos] = useState<LocalPhoto[]>([]);
   const [totalCount, setTotalCount] = useState<number | null>(null);
   const [scannedCount, setScannedCount] = useState(0);
+  const [scanComplete, setScanComplete] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [hashing, setHashing] = useState(false);
   const [hashingCount, setHashingCount] = useState(0);
@@ -108,6 +109,7 @@ export function usePhotoLibrary() {
       const pendingScanId = await getPendingPhotoHashScanId();
       const scanId = pendingScanId ?? await getLastCompletedScanId();
       if (!scanId || !active) return;
+      if (active) setScanComplete(false);
 
       if (pendingScanId) {
         setActiveScanId(pendingScanId);
@@ -171,6 +173,7 @@ export function usePhotoLibrary() {
         setPhotos(recentPhotos);
         setTotalCount(indexedCount);
         setScannedCount(indexedCount);
+        setScanComplete(true);
       }
     };
     restoreIndex().catch(() => {
@@ -200,6 +203,7 @@ export function usePhotoLibrary() {
     let scanId = `${runId}-${Date.now()}`;
     setScanning(true);
     setHashing(false);
+    setScanComplete(false);
     setHashingCount(0);
     setError(null);
     setSimilarityGroups([]);
@@ -516,7 +520,7 @@ export function usePhotoLibrary() {
   }, [activeScanId]);
 
   return {
-    permission, photos, totalCount, scannedCount, scanning, hashing, hashingCount,
+    permission, photos, totalCount, scannedCount, scanComplete, scanning, hashing, hashingCount,
     error, candidateGroups, exactDuplicateGroups, similarityGroups,
     visualAnalyzing, visualProgress, visualError, analyzeVisualSimilarity, cancelVisualAnalysis, loadMoreSimilarityPhotos, loadMoreDuplicatePhotos,
     activeScanId, scan, cancelScan
