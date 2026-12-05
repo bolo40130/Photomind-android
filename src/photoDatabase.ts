@@ -520,6 +520,19 @@ export async function getIndexedPhotoCount(scanId: string): Promise<number> {
   return row?.count ?? 0;
 }
 
+export async function getRecentIndexedPhotos(scanId: string, limit = 6): Promise<LocalPhoto[]> {
+  const db = await getDatabase();
+  return db.getAllAsync<LocalPhoto>(`
+    SELECT asset_id AS id, uri, filename, width, height,
+      creation_time AS creationTime, modification_time AS modificationTime,
+      file_size AS fileSize
+    FROM photos
+    WHERE last_seen_scan_id=?
+    ORDER BY creation_time DESC, asset_id ASC
+    LIMIT ?
+  `, scanId, Math.max(1, Math.min(24, Math.floor(limit))));
+}
+
 export async function getAppSetting(key: "home_recent_photos" | "video_thumbnails"): Promise<boolean | null> {
   const db = await getDatabase();
   const row = await db.getFirstAsync<{ setting_value: string }>(
