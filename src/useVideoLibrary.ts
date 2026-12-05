@@ -93,6 +93,7 @@ export function useVideoLibrary() {
   const [videos, setVideos] = useState<LocalVideoRecord[]>([]);
   const [totalCount, setTotalCount] = useState<number | null>(null);
   const [scannedCount, setScannedCount] = useState(0);
+  const [scanComplete, setScanComplete] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [hashing, setHashing] = useState(false);
   const [hashingCount, setHashingCount] = useState(0);
@@ -146,6 +147,7 @@ export function useVideoLibrary() {
           setError("检测到未完成的视频哈希任务，但当前安装包未包含 SHA-256 原生模块。任务已保留，安装完整版本后可继续。");
         }
         setHashing(false);
+        setScanComplete(true);
         return;
       }
 
@@ -160,6 +162,7 @@ export function useVideoLibrary() {
         setDuplicateGroups(groups);
         setTotalCount(count);
         setScannedCount(count);
+        setScanComplete(true);
       }
     };
 
@@ -206,6 +209,7 @@ export function useVideoLibrary() {
     const scanId = `video-${runId}-${Date.now()}`;
     setScanning(true);
     setHashing(false);
+    setScanComplete(false);
     setHashingCount(0);
     setScannedCount(0);
     setTotalCount(null);
@@ -350,6 +354,7 @@ export function useVideoLibrary() {
       if (scanRun.current === runId) {
         setScanning(false);
         setHashing(false);
+        if (videoGenerationCheckpointed) setScanComplete(true);
       }
       if (!videoGenerationCheckpointed) {
         // This also covers permission denial, index-write failure and cancellation.
@@ -373,6 +378,7 @@ export function useVideoLibrary() {
     hashingCount,
     error,
     duplicateGroups,
+    scanComplete,
     loadMoreDuplicateVideos,
     activeScanId,
     scan,
