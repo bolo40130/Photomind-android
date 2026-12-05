@@ -6,6 +6,7 @@ import {
   getDuplicateGroupPhotosPage,
   getLastCompletedScanId,
   getIndexedPhotoCount,
+  getRecentIndexedPhotos,
   getPendingPhotoHashScanId,
   completePhotoEnumeration,
   clearPendingPhotoHashScanId,
@@ -150,15 +151,19 @@ export function usePhotoLibrary() {
         }
       }
 
-      const [candidates, exact, indexedCount] = await Promise.all([
+      const [candidates, exact, indexedCount, recentPhotos, visualGroups] = await Promise.all([
         getMetadataDuplicateCandidates(scanId),
         getExactDuplicateGroups(scanId),
-        getIndexedPhotoCount(scanId)
+        getIndexedPhotoCount(scanId),
+        getRecentIndexedPhotos(scanId, 6),
+        loadPerceptualGroups(scanId)
       ]);
       if (active) {
         setActiveScanId(scanId);
         setCandidateGroups(candidates);
         setExactDuplicateGroups(exact);
+        setSimilarityGroups(visualGroups);
+        setPhotos(recentPhotos);
         setTotalCount(indexedCount);
         setScannedCount(indexedCount);
       }
