@@ -151,13 +151,18 @@ export function usePhotoLibrary() {
         }
       }
 
-      const [candidates, exact, indexedCount, recentPhotos, visualGroups] = await Promise.all([
+      const [candidates, exact, indexedCount, recentPhotos] = await Promise.all([
         getMetadataDuplicateCandidates(scanId),
         getExactDuplicateGroups(scanId),
         getIndexedPhotoCount(scanId),
-        getRecentIndexedPhotos(scanId, 6),
-        loadPerceptualGroups(scanId)
+        getRecentIndexedPhotos(scanId, 6)
       ]);
+      let visualGroups: PerceptualCandidateGroup[] = [];
+      try {
+        visualGroups = await loadPerceptualGroups(scanId);
+      } catch {
+        // A visual-index read problem must not hide valid exact-duplicate results.
+      }
       if (active) {
         setActiveScanId(scanId);
         setCandidateGroups(candidates);
