@@ -112,6 +112,10 @@ async function getDatabase() {
           state_key TEXT PRIMARY KEY NOT NULL,
           state_value TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS app_settings (
+          setting_key TEXT PRIMARY KEY NOT NULL,
+          setting_value TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS pending_trash_operations (
           operation_id TEXT PRIMARY KEY NOT NULL,
           media_kind TEXT NOT NULL CHECK(media_kind IN ('photo','video')),
@@ -505,6 +509,34 @@ export async function getLastCompletedScanId() {
     "SELECT state_value FROM scan_state WHERE state_key = 'last_completed_scan_id'"
   );
   return row?.state_value ?? null;
+}
+
+export async function getIndexedPhotoCount(scanId: string): Promise<number> {
+  const db = await getDatabase();
+  const row = await db.getFirstAsync<{ count: number }>(
+    "SELECT COUNT(*) AS count FROM photos WHERE last_seen_scan_id=?",
+    scanId
+  );
+  return row?.count ?? 0;
+}
+
+export async function getAppSetting(key: "home_recent_photos" | "video_thumbnails"): Promise<boolean | null> {
+  const db = await getDatabase();
+  const row = await db.getFirstAsync<{ setting_value: string }>(
+    "SELECT setting_value FROM app_settings WHERE setting_key=?",
+    key
+  );
+  if (!row) return null;
+  return row.setting_value === "true";
+}
+
+export async function setAppSetting(key: "home_recent_photos" | "video_thumbnails", value: boolean): Promise<void> {
+  const db = await getDatabase();
+  await db.runAsync(
+    "INSERT INTO app_settings(setting_key,setting_value) VALUES(?,?) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value",
+    key,
+    value ? "true" : "false"
+  );
 }
 
 export async function setPendingPhotoHashScanId(scanId: string) {
