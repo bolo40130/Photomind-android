@@ -93,14 +93,8 @@ jobs:
           test -x "$ZIPALIGN"
           "$ZIPALIGN" -c -v 4 "$APK"
           BADGING="$("$AAPT" dump badging "$APK")"
-          printf '%s\n' "$BADGING" | grep -F "package: name='com.photomind.gallery' versionCode='1' versionName='1.0.0'"
-          unzip -l "$APK" | grep -E 'classes[0-9]*\.dex
+          printf '%s\\n' "$BADGING" | grep -F "package: name='com.photomind.gallery' versionCode='1' versionName='1.0.0'"
+          unzip -l "$APK" | grep -E 'classes[0-9]*\\.dex$'
           unzip -l "$APK" | grep -F 'lib/arm64-v8a/'
           unzip -l "$APK" | grep -F 'lib/armeabi-v7a/'
           echo "APK package metadata, alignment, DEX and ARM native libraries verified."
-
-
-          unzip -l "$APK" | grep -F 'lib/arm64-v8a/'
-          unzip -l "$APK" | grep -F 'lib/armeabi-v7a/'
-          echo "APK package metadata, alignment, DEX and ARM native libraries verified."
-
