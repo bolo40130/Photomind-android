@@ -201,6 +201,7 @@ export function usePhotoLibrary() {
     visualRun.current += 1;
     setVisualAnalyzing(false);
     let scanId = `${runId}-${Date.now()}`;
+    let enumerationCompleted = false;
     setScanning(true);
     setHashing(false);
     setScanComplete(false);
@@ -313,6 +314,7 @@ export function usePhotoLibrary() {
           scanId,
           response.accessPrivileges !== "limited" && !hasDetachedExternalVolumes()
         );
+        enumerationCompleted = true;
         setActiveScanId(scanId);
         const [initialCandidates, initialExact] = await Promise.all([
           getMetadataDuplicateCandidates(scanId),
@@ -376,6 +378,7 @@ export function usePhotoLibrary() {
       if (scanRun.current === runId) {
         setScanning(false);
         setHashing(false);
+        if (enumerationCompleted) setScanComplete(true);
       }
     }
   }, []);
