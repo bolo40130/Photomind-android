@@ -69,7 +69,9 @@ for (const required of [
 for (const required of [
   'recoveryReady.current = false;',
   'await recoverVideoScanBackup();',
-  'recoveryReady.current = recoverySucceeded;'
+  'recoveryReady.current = recoverySucceeded;',
+  'let startupRecoverySucceeded = false;',
+  'recoveryReady.current = startupRecoverySucceeded;'
 ]) {
   if (!videoHookText.includes(required)) failures.push(`Video scan recovery lock is missing: ${required}`);
 }
