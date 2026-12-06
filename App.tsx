@@ -88,8 +88,8 @@ function Home({navigate, photoCount, videoCount, videoDuplicateGroupCount, photo
       <Text style={styles.heroDesc}>无需上传云端，在手机本地发现重复与相似照片。</Text>
       <View style={styles.heroBottom}>
         <View><Text style={styles.heroSmall}>上次扫描</Text><Text style={styles.heroTime}>{hashing?`正在校验候选照片 · ${hashingCount} 张`:scanning?`正在读取 ${scannedCount} / ${photoCount ?? "…"} 张`:photoCount===null?"尚未扫描":`已读取 ${photoCount} 张照片`}</Text></View>
-        <Pressable style={styles.scanButton} onPress={scanning?onCancel:onScan}>
-          <Text style={styles.scanButtonText}>{scanning?(hashing?"停止校验":"停止扫描"):"开始扫描"}</Text>{scanning?<Text style={styles.scanButtonText}>×</Text>:<ArrowUpRight size={16} color={c.brand}/>}
+        <Pressable style={styles.scanButton} onPress={(scanning||hashing)?onCancel:onScan}>
+          <Text style={styles.scanButtonText}>{(scanning||hashing)?(hashing?"停止校验":"停止扫描"):"开始扫描"}</Text>{(scanning||hashing)?<Text style={styles.scanButtonText}>×</Text>:<ArrowUpRight size={16} color={c.brand}/>}
         </Pressable>
       </View>
       {scanning?<View style={styles.progressTrack}><View style={[styles.progressFill,{width:`${photoCount&&photoCount>0?Math.min(scannedCount/photoCount,1)*100:0}%`} ]}/></View>:null}
