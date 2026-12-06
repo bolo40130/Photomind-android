@@ -53,10 +53,10 @@ visit(source);
 if (pressableCount === 0) failures.push("No Pressable controls were found in App.tsx.");
 if (switchCount === 0) failures.push("No functional settings switches were found in App.tsx.");
 
-if ((sourceText.match(/if \\(scanning \\|\\| hashing\\) \\{/g) || []).length < 2) {
+if ((sourceText.match(/if \(scanning \|\| hashing\) \{/g) || []).length < 2) {
   failures.push("Photo and video trash operations must be blocked while a scan or hash pass is active.");
 }
-if ((sourceText.match(/disabled=\\{scanning\\|\\|hashing\\}/g) || []).length < 2) {
+if ((sourceText.match(/disabled=\{scanning\|\|hashing\}/g) || []).length < 2) {
   failures.push("Trash action buttons must be disabled while a scan or hash pass is active.");
 }
 if (!sourceText.includes('onPress={(scanning||hashing)?onCancel:onScan}')) {
