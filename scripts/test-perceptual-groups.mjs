@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import ts from "typescript";
-import { pathToFileURL } from "node:url";
 
 const source = fs.readFileSync("src/perceptualGroups.ts", "utf8");
 const compiled = ts.transpileModule(source, {
@@ -82,4 +81,63 @@ function sortedIds(group) {
   assert.ok(groups.every((group) => group.totalCount === group.photoIds.length));
 }
 
-console.log("Perceptual grouping unit tests passed (5 scenarios).");
+
+// Deterministic property check: the BK-tree search must return the same greedy
+// groups as a brute-force Hamming-distance scan across clustered 64-bit hashes.
+{
+  const mask = (1n << 64n) - 1n;
+  let seed = 0x6a09e667f3bcc909n;
+  const nextRandom = () => {
+    seed = (seed * 6364136223846793005n + 1442695040888963407n) & mask;
+    return seed;
+  };
+  const photos = [];
+  let serial = 0;
+  for (let cluster = 0; cluster < 12; cluster += 1) {
+    const base = nextRandom();
+    for (let variant = 0; variant < 7; variant += 1) {
+      let value = base;
+      const flips = variant === 0 ? 0 : variant;
+      const positions = new Set();
+      while (positions.size < flips) positions.add(Number(nextRandom() % 64n));
+      for (const bit of positions) value ^= 1n << BigInt(bit);
+      photos.push(photo(`random-${serial++}`, value.toString(16).padStart(16, "0"), serial));
+    }
+  }
+
+  const distance = (left, right) => {
+    let bits = BigInt(`0x${left}`) ^ BigInt(`0x${right}`);
+    let count = 0;
+    while (bits !== 0n) {
+      count += Number(bits & 1n);
+      bits >>= 1n;
+    }
+    return count;
+  };
+  const assigned = new Uint8Array(photos.length);
+  const expected = [];
+  for (let index = 0; index < photos.length; index += 1) {
+    if (assigned[index]) continue;
+    const members = [];
+    for (let candidate = 0; candidate < photos.length; candidate += 1) {
+      if (!assigned[candidate] &&
+          distance(photos[index].perceptualHash, photos[candidate].perceptualHash) <= 8) {
+        members.push(candidate);
+      }
+    }
+    if (members.length < 2) {
+      assigned[index] = 1;
+      continue;
+    }
+    members.sort((left, right) => photos[right].creationTime - photos[left].creationTime);
+    for (const member of members) assigned[member] = 1;
+    expected.push(members.map((member) => photos[member].id));
+  }
+  expected.sort((left, right) => right.length - left.length);
+
+  const actual = buildPerceptualGroups(photos);
+  assert.deepEqual(actual.map((group) => group.photoIds), expected);
+  assert.ok(actual.every((group) => group.maxRepresentativeDistance <= 8));
+}
+
+console.log("Perceptual grouping unit tests passed (6 scenarios, including deterministic brute-force comparison).");
