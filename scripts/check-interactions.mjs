@@ -5,6 +5,7 @@ const fileName = "App.tsx";
 const sourceText = fs.readFileSync(fileName, "utf8");
 const source = ts.createSourceFile(fileName, sourceText, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 const videoHookText = fs.readFileSync("src/useVideoLibrary.ts", "utf8");
+const photoHookText = fs.readFileSync("src/usePhotoLibrary.ts", "utf8");
 const failures = [];
 let pressableCount = 0;
 let switchCount = 0;
@@ -75,6 +76,15 @@ for (const required of [
   'recoveryReady.current = startupRecoverySucceeded;'
 ]) {
   if (!videoHookText.includes(required)) failures.push(`Video scan recovery lock is missing: ${required}`);
+}
+
+for (const required of [
+  'recoveryReady.current = false;',
+  'recoveryReady.current = true;',
+  'let startupRecoverySucceeded = false;',
+  'recoveryReady.current = startupRecoverySucceeded;'
+]) {
+  if (!photoHookText.includes(required)) failures.push(`Photo scan recovery lock is missing: ${required}`);
 }
 
 if (failures.length) {
