@@ -194,6 +194,7 @@ export function useVideoLibrary() {
   }, []);
 
   const loadMoreDuplicateVideos = useCallback(async (groupKey: string) => {
+    const requestRunId = scanRun.current;
     if (duplicatePageRequests.current.has(groupKey)) return;
     const group = duplicateGroups.find((item) => item.key === groupKey);
     if (!group || group.videos.length >= group.totalCount) return;
@@ -202,6 +203,7 @@ export function useVideoLibrary() {
       const scanId = activeScanId ?? await getLastCompletedVideoScanId();
       if (!scanId) return;
       const next = await getMoreDuplicateVideoItems(scanId, groupKey, group.videos.length, 24);
+      if (requestRunId !== scanRun.current || !recoveryReady.current) return;
       if (next.length === 0) return;
       setDuplicateGroups((current) => current.map((item) => {
         if (item.key !== groupKey) return item;
