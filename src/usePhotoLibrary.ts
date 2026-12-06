@@ -469,6 +469,10 @@ export function usePhotoLibrary() {
   }, []);
 
   const analyzeVisualSimilarity = useCallback(async () => {
+    if (!recoveryReady.current || scanning || hashing || scanning) {
+      setVisualError("请等待照片扫描或本地索引恢复完成后，再进行视觉相似分析。");
+      return;
+    }
     const runId = ++visualRun.current;
     let scanId = activeScanId;
     try {
@@ -534,7 +538,7 @@ export function usePhotoLibrary() {
     } finally {
       if (visualRun.current === runId) setVisualAnalyzing(false);
     }
-  }, [activeScanId]);
+  }, [activeScanId, scanning, hashing]);
 
   return {
     permission, photos, totalCount, scannedCount, scanComplete, scanning, hashing, hashingCount,
