@@ -148,13 +148,13 @@ function sortedIds(group) {
   const end = databaseSource.indexOf("export async function getPhotosByIds(", start);
   assert.ok(start >= 0 && end > start, "perceptual page query must exist");
   const querySource = databaseSource.slice(start, end);
-  const sqlMatch = querySource.match(/return db\\.getAllAsync<PerceptualHashRecord>\\(\\x60([\\s\\S]*?)\\x60, \.\.\.params\\);/);
+  const sqlMatch = querySource.match(/return db\.getAllAsync<PerceptualHashRecord>\(\x60([\s\S]*?)\x60, \.\.\.params\);/);
   assert.ok(sqlMatch, "perceptual page SQL must remain parameterized");
-  const baseSql = sqlMatch[1].replace(/\\$\\{cursorClause\\}/g, "");
-  const basePlaceholderCount = (baseSql.match(/\\?/g) ?? []).length;
+  const baseSql = sqlMatch[1].replace(/\$\{cursorClause\}/g, "");
+  const basePlaceholderCount = (baseSql.match(/\?/g) ?? []).length;
   const cursorClause = "AND (creation_time < ? OR (creation_time = ? AND asset_id > ?))";
-  const cursorPlaceholderCount = (cursorClause.match(/\\?/g) ?? []).length;
-  const paramsMatch = querySource.match(/const params = cursor\\s*\\?\\s*\\[([^\\]]*)\\]\\s*:\\s*\\[([^\\]]*)\\];/);
+  const cursorPlaceholderCount = (cursorClause.match(/\?/g) ?? []).length;
+  const paramsMatch = querySource.match(/const params = cursor\s*\?\s*\[([^\]]*)\]\s*:\s*\[([^\]]*)\];/);
   assert.ok(paramsMatch, "perceptual page query must define both parameter sets");
   const cursorParamCount = paramsMatch[1].split(",").filter((item) => item.trim()).length;
   const firstPageParamCount = paramsMatch[2].split(",").filter((item) => item.trim()).length;
