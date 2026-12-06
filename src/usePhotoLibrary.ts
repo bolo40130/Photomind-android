@@ -109,6 +109,7 @@ export function usePhotoLibrary() {
       const pendingScanId = await getPendingPhotoHashScanId();
       const scanId = pendingScanId ?? await getLastCompletedScanId();
       if (!scanId || !active) return;
+      let hashVerificationComplete = pendingScanId === null;
       if (active) setScanComplete(false);
 
       if (pendingScanId) {
@@ -143,7 +144,8 @@ export function usePhotoLibrary() {
           }
           if (active) {
             const failures = await getPhotoHashFailureCount(pendingScanId);
-            if (failures === 0) {
+            hashVerificationComplete = failures === 0;
+            if (hashVerificationComplete) {
               await clearPendingPhotoHashScanId(pendingScanId);
             } else {
               setError(`上次扫描中有 ${failures} 张候选照片暂时无法读取，已保留任务并安排稍后重试。`);
@@ -173,7 +175,7 @@ export function usePhotoLibrary() {
         setPhotos(recentPhotos);
         setTotalCount(indexedCount);
         setScannedCount(indexedCount);
-        setScanComplete(true);
+        setScanComplete(hashVerificationComplete);
       }
     };
     restoreIndex().catch(() => {
@@ -201,7 +203,7 @@ export function usePhotoLibrary() {
     visualRun.current += 1;
     setVisualAnalyzing(false);
     let scanId = `${runId}-${Date.now()}`;
-    let enumerationCompleted = false;
+    let hashVerificationCompleted = false;
     setScanning(true);
     setHashing(false);
     setScanComplete(false);
@@ -314,7 +316,6 @@ export function usePhotoLibrary() {
           scanId,
           response.accessPrivileges !== "limited" && !hasDetachedExternalVolumes()
         );
-        enumerationCompleted = true;
         setActiveScanId(scanId);
         const [initialCandidates, initialExact] = await Promise.all([
           getMetadataDuplicateCandidates(scanId),
@@ -357,6 +358,7 @@ export function usePhotoLibrary() {
               setError(`${failures} 张候选照片暂时无法读取，已跳过并安排稍后重试；其他照片仍会继续校验。`);
             } else {
               await clearPendingPhotoHashScanId(scanId);
+              hashVerificationCompleted = true;
             }
           }
         }
@@ -378,7 +380,7 @@ export function usePhotoLibrary() {
       if (scanRun.current === runId) {
         setScanning(false);
         setHashing(false);
-        if (enumerationCompleted) setScanComplete(true);
+        setScanComplete(hashVerificationCompleted);
       }
     }
   }, []);
