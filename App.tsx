@@ -272,6 +272,10 @@ function CategoryPage({similar, candidateGroups, exactDuplicateGroups, burstGrou
   const toggleSelected = (id:string) => setSelectedIds((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
   const selectedCount = selectedIds.length;
   const confirmTrash = () => {
+    if (scanning || hashing) {
+      Alert.alert("扫描尚未完成", "请等待照片扫描和哈希校验结束后，再移入系统回收站。");
+      return;
+    }
     if (selectedIds.length === 0) return;
     const selected = new Set(selectedIds);
     const wouldRemoveEveryCopy = exactDuplicateGroups.some((group) =>
@@ -354,7 +358,7 @@ function CategoryPage({similar, candidateGroups, exactDuplicateGroups, burstGrou
           <Text style={styles.selectionTitle}>已标记 {selectedCount} 张照片</Text>
           <Text style={styles.selectionHint}>将由 Android 系统再次确认后移入回收站</Text>
         </View>
-        <Pressable onPress={confirmTrash} style={styles.trashSelectionButton}><Text style={styles.trashSelectionText}>移入回收站</Text></Pressable>
+        <Pressable onPress={confirmTrash} disabled={scanning||hashing} style={[styles.trashSelectionButton,(scanning||hashing)&&{opacity:0.45}]}><Text style={styles.trashSelectionText}>移入回收站</Text></Pressable>
         <Pressable onPress={()=>setSelectedIds([])} style={styles.clearSelection}><Text style={styles.clearSelectionText}>清空</Text></Pressable>
       </View>:null}
       {exactDuplicateGroups.map((group)=><View key={group.key} style={styles.candidateCard}>
@@ -462,6 +466,10 @@ function VideoDuplicatePage({videoCount, scanComplete, groups, scanning, hashing
   const [loadingMoreKey,setLoadingMoreKey] = useState<string|null>(null);
   const toggle = (id:string) => setSelectedIds((current)=>current.includes(id)?current.filter((item)=>item!==id):current.concat(id));
   const confirmTrash = () => {
+    if (scanning || hashing) {
+      Alert.alert("扫描尚未完成", "请等待视频扫描和哈希校验结束后，再移入系统回收站。");
+      return;
+    }
     if (selectedIds.length === 0) return;
     const selected = new Set(selectedIds);
     const wouldRemoveEveryCopy = groups.some((group) =>
