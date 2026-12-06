@@ -551,7 +551,7 @@ function VideoDuplicatePage({videoCount, scanComplete, groups, scanning, hashing
     </View>
     {selectedIds.length>0?<View style={styles.selectionBar}>
       <View style={{flex:1}}><Text style={styles.selectionTitle}>已选择 {selectedIds.length} 个视频</Text><Text style={styles.selectionHint}>Android 系统还会再次确认</Text></View>
-      <Pressable onPress={confirmTrash} style={styles.trashSelectionButton}><Text style={styles.trashSelectionText}>移入回收站</Text></Pressable>
+      <Pressable onPress={confirmTrash} disabled={scanning||hashing} style={[styles.trashSelectionButton,(scanning||hashing)&&{opacity:0.45}]}><Text style={styles.trashSelectionText}>移入回收站</Text></Pressable>
       <Pressable onPress={()=>setSelectedIds([])} style={styles.clearSelection}><Text style={styles.clearSelectionText}>清空</Text></Pressable>
     </View>:null}
     {groups.length>0?groups.map((group,groupIndex)=><View key={group.key} style={styles.candidateCard}>
