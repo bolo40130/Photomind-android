@@ -9,7 +9,8 @@
     "prebuild": "expo prebuild",
     "typecheck": "tsc --noEmit",
     "android:release": "expo prebuild --platform android && cd android && ./gradlew assembleRelease",
-    "check:interactions": "node scripts/check-interactions.mjs"
+    "check:interactions": "node scripts/check-interactions.mjs",
+    "test:unit": "node scripts/test-perceptual-groups.mjs"
   },
   "dependencies": {
     "expo": "~54.0.38",
