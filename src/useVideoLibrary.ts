@@ -147,7 +147,7 @@ export function useVideoLibrary() {
           setError("检测到未完成的视频哈希任务，但当前安装包未包含 SHA-256 原生模块。任务已保留，安装完整版本后可继续。");
         }
         setHashing(false);
-        setScanComplete(true);
+        setScanComplete(result === "complete");
         return;
       }
 
@@ -216,6 +216,7 @@ export function useVideoLibrary() {
     setVideos([]);
     setError(null);
     let videoGenerationCheckpointed = false;
+    let videoVerificationCompleted = false;
 
     try {
       await recoverPendingTrashOperations();
@@ -344,6 +345,9 @@ export function useVideoLibrary() {
             setError("当前安装包未包含本地 SHA-256 原生模块。视频索引已保存，哈希任务会保留待恢复状态。");
           }
           await refreshGroups(scanId);
+          if (hashResult === "complete" && scanRun.current === runId) {
+            videoVerificationCompleted = true;
+          }
         }
       }
     } catch (e) {
@@ -354,7 +358,7 @@ export function useVideoLibrary() {
       if (scanRun.current === runId) {
         setScanning(false);
         setHashing(false);
-        if (videoGenerationCheckpointed) setScanComplete(true);
+        setScanComplete(videoVerificationCompleted);
       }
       if (!videoGenerationCheckpointed) {
         // This also covers permission denial, index-write failure and cancellation.
