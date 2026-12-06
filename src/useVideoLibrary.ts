@@ -205,6 +205,9 @@ export function useVideoLibrary() {
       setError("正在恢复上次的视频索引，请稍后再开始新扫描。");
       return;
     }
+    // Keep the scan lock until all in-flight page writes and backup recovery settle.
+    // A canceled scan must not race a new scan against its rollback transaction.
+    recoveryReady.current = false;
     const runId = ++scanRun.current;
     const scanId = `video-${runId}-${Date.now()}`;
     setScanning(true);
@@ -360,15 +363,19 @@ export function useVideoLibrary() {
         setHashing(false);
         setScanComplete(videoVerificationCompleted);
       }
+      let recoverySucceeded = true;
       if (!videoGenerationCheckpointed) {
         // This also covers permission denial, index-write failure and cancellation.
         // Wait until all awaited page writes have settled before restoring the snapshot.
         try {
           await recoverVideoScanBackup();
         } catch {
+          recoverySucceeded = false;
           setError("本轮扫描未完成，恢复上一份视频索引失败。重新打开应用后会再次尝试恢复。");
         }
       }
+      // If rollback failed, fail closed: only startup recovery may unlock another scan.
+      recoveryReady.current = recoverySucceeded;
     }
   }, [refreshGroups]);
 
