@@ -82,7 +82,8 @@ for (const required of [
   'recoveryReady.current = false;',
   'recoveryReady.current = true;',
   'let startupRecoverySucceeded = false;',
-  'recoveryReady.current = startupRecoverySucceeded;'
+  'recoveryReady.current = startupRecoverySucceeded;',
+  'if (!recoveryReady.current || scanning || hashing)'
 ]) {
   if (!photoHookText.includes(required)) failures.push(`Photo scan recovery lock is missing: ${required}`);
 }
