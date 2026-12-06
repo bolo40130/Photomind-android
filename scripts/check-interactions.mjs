@@ -53,6 +53,20 @@ visit(source);
 if (pressableCount === 0) failures.push("No Pressable controls were found in App.tsx.");
 if (switchCount === 0) failures.push("No functional settings switches were found in App.tsx.");
 
+if (!sourceText.includes('onPress={(scanning||hashing)?onCancel:onScan}')) {
+  failures.push("Home scan control must allow canceling both enumeration and hash verification.");
+}
+
+for (const [label, hookText] of [["photo", photoHookText], ["video", videoHookText]]) {
+  if (!hookText.includes("const requestRunId = scanRun.current;")
+      || !hookText.includes("requestRunId !== scanRun.current || !recoveryReady.current")) {
+    failures.push(label + " duplicate pagination must ignore stale results after a new scan starts.");
+  }
+}
+if (!photoHookText.includes("if (requestRunId !== scanRun.current || !recoveryReady.current) return;")) {
+  failures.push("Photo similarity pagination must ignore stale results after a new scan starts.");
+}
+
 for (const required of [
   'onPress={active?onCancel:onScan}',
   'onPress={visualAnalyzing?onCancelAnalyze:onAnalyze}',
