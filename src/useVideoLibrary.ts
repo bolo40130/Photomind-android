@@ -157,6 +157,8 @@ export function useVideoLibrary() {
         }
         setHashing(false);
         setScanComplete(result === "complete");
+        // The pending generation is durable even when some files need a later retry.
+        startupRecoverySucceeded = true;
         return;
       }
 
