@@ -469,7 +469,7 @@ export function usePhotoLibrary() {
   }, []);
 
   const analyzeVisualSimilarity = useCallback(async () => {
-    if (!recoveryReady.current || scanning || hashing || scanning) {
+    if (!recoveryReady.current || scanning || hashing) {
       setVisualError("请等待照片扫描或本地索引恢复完成后，再进行视觉相似分析。");
       return;
     }
