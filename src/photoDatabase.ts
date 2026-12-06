@@ -742,8 +742,8 @@ export async function getPerceptualHashRecordsPage(
     ? "AND (creation_time < ? OR (creation_time = ? AND asset_id > ?))"
     : "";
   const params = cursor
-    ? [scanId, scanId, cursor.creationTime, cursor.creationTime, cursor.id, limit]
-    : [scanId, scanId, limit];
+    ? [scanId, cursor.creationTime, cursor.creationTime, cursor.id, limit]
+    : [scanId, limit];
   return db.getAllAsync<PerceptualHashRecord>(`
     SELECT asset_id AS id, creation_time AS creationTime,
       perceptual_hash AS perceptualHash
