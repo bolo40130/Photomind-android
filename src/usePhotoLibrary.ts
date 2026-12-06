@@ -104,11 +104,16 @@ export function usePhotoLibrary() {
 
   useEffect(() => {
     let active = true;
+    let startupRecoverySucceeded = false;
     const restoreIndex = async () => {
       await recoverPendingTrashOperations();
       const pendingScanId = await getPendingPhotoHashScanId();
       const scanId = pendingScanId ?? await getLastCompletedScanId();
-      if (!scanId || !active) return;
+      if (!active) return;
+      if (!scanId) {
+        startupRecoverySucceeded = true;
+        return;
+      }
       let hashVerificationComplete = pendingScanId === null;
       if (active) setScanComplete(false);
 
@@ -177,11 +182,13 @@ export function usePhotoLibrary() {
         setScannedCount(indexedCount);
         setScanComplete(hashVerificationComplete);
       }
+      startupRecoverySucceeded = true;
     };
     restoreIndex().catch(() => {
-      // A missing or unavailable local index must not block app startup.
+      // Fail closed: a new scan must not replace an index that failed to restore.
+      if (active) setError("恢复照片索引失败。为避免覆盖可恢复的数据，暂时锁定新扫描；重新打开应用后会再次尝试恢复。");
     }).finally(() => {
-      if (active) recoveryReady.current = true;
+      if (active) recoveryReady.current = startupRecoverySucceeded;
     });
     return () => { active = false; };
   }, []);
@@ -199,6 +206,9 @@ export function usePhotoLibrary() {
       setError("正在恢复上次的照片索引，请稍后再开始新扫描。");
       return;
     }
+    // Keep the scan lock until all in-flight SQLite writes have settled.
+    // Cancel only invalidates the run; it must not allow a second scan to overlap.
+    recoveryReady.current = false;
     const runId = ++scanRun.current;
     visualRun.current += 1;
     setVisualAnalyzing(false);
@@ -382,6 +392,8 @@ export function usePhotoLibrary() {
         setHashing(false);
         setScanComplete(hashVerificationCompleted);
       }
+      // A canceled run reaches here only after its current awaited DB operation settles.
+      recoveryReady.current = true;
     }
   }, []);
 
