@@ -19,7 +19,7 @@ permissions:
 
 concurrency:
   group: photomind-android-release-v2-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   build-release-apk:
