@@ -4,6 +4,7 @@ import ts from "typescript";
 const fileName = "App.tsx";
 const sourceText = fs.readFileSync(fileName, "utf8");
 const source = ts.createSourceFile(fileName, sourceText, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+const videoHookText = fs.readFileSync("src/useVideoLibrary.ts", "utf8");
 const failures = [];
 let pressableCount = 0;
 let switchCount = 0;
@@ -62,6 +63,15 @@ for (const required of [
   'onPress={onAnalyzeSimilarity}'
 ]) {
   if (!sourceText.includes(required)) failures.push(`Required interaction wiring is missing: ${required}`);
+}
+
+// A canceled video scan must finish its rollback before another scan can start.
+for (const required of [
+  'recoveryReady.current = false;',
+  'await recoverVideoScanBackup();',
+  'recoveryReady.current = recoverySucceeded;'
+]) {
+  if (!videoHookText.includes(required)) failures.push(`Video scan recovery lock is missing: ${required}`);
 }
 
 if (failures.length) {
