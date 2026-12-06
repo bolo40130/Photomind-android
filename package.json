@@ -8,7 +8,8 @@
     "android": "expo run:android",
     "prebuild": "expo prebuild",
     "typecheck": "tsc --noEmit",
-    "android:release": "expo prebuild --platform android && cd android && ./gradlew assembleRelease"
+    "android:release": "expo prebuild --platform android && cd android && ./gradlew assembleRelease",
+    "check:interactions": "node scripts/check-interactions.mjs"
   },
   "dependencies": {
     "expo": "~54.0.38",
