@@ -114,11 +114,20 @@ export function useVideoLibrary() {
     const runId = ++scanRun.current;
     const isCurrent = () => active && scanRun.current === runId;
 
+    let startupRecoverySucceeded = false;
     const restoreIndex = async () => {
       await recoverPendingTrashOperations();
       await recoverVideoScanBackup();
       if (!isCurrent()) return;
       const pendingScanId = await getPendingVideoHashScanId();
+      if (!pendingScanId) {
+        const scanId = await getLastCompletedVideoScanId();
+        if (!isCurrent()) return;
+        if (!scanId) {
+          startupRecoverySucceeded = true;
+          return;
+        }
+      }
       if (pendingScanId && isCurrent()) {
         await discardVideoScanBackup();
         const count = await getIndexedVideoCount(pendingScanId);
@@ -163,13 +172,15 @@ export function useVideoLibrary() {
         setTotalCount(count);
         setScannedCount(count);
         setScanComplete(true);
+        startupRecoverySucceeded = true;
       }
     };
 
     restoreIndex().catch(() => {
-      if (isCurrent()) setError("恢复本地视频索引失败，但不会影响照片功能。你可以重新扫描视频。");
+      if (isCurrent()) setError("恢复本地视频索引失败。为避免覆盖可恢复的数据，暂时锁定新扫描；重新打开应用后会再次尝试恢复。");
     }).finally(() => {
-      if (isCurrent()) recoveryReady.current = true;
+      // Never unlock a new generation after a failed backup/index recovery.
+      if (isCurrent()) recoveryReady.current = startupRecoverySucceeded;
     });
     return () => { active = false; };
   }, []);
@@ -202,7 +213,7 @@ export function useVideoLibrary() {
 
   const scan = useCallback(async () => {
     if (!recoveryReady.current) {
-      setError("正在恢复上次的视频索引，请稍后再开始新扫描。");
+      setError("本地视频索引尚未成功恢复，请重新打开应用后再试；不会覆盖旧索引。");
       return;
     }
     // Keep the scan lock until all in-flight page writes and backup recovery settle.
