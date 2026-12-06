@@ -52,8 +52,8 @@ if (pressableCount === 0) failures.push("No Pressable controls were found in App
 if (switchCount === 0) failures.push("No functional settings switches were found in App.tsx.");
 
 for (const required of [
-  'onPress={scanning ? onCancel : onScan}',
-  'onPress={visualAnalyzing ? onCancelAnalyze : onAnalyze}',
+  'onPress={active?onCancel:onScan}',
+  'onPress={visualAnalyzing?onCancelAnalyze:onAnalyze}',
   'onPress={scanning||hashing?onCancel:onScan}',
   'onPress={confirmTrash}',
   'onPress={onToggle}',
