@@ -398,6 +398,7 @@ export function usePhotoLibrary() {
   }, []);
 
   const loadMoreSimilarityPhotos = useCallback(async (groupKey: string) => {
+    const requestRunId = scanRun.current;
     if (similarityPageRequests.current.has(groupKey)) return;
     const similarityGroup = similarityGroups.find((item) => item.key === groupKey);
     const group = similarityGroup;
@@ -412,6 +413,7 @@ export function usePhotoLibrary() {
       if (nextIds.length === 0) return;
 
       const nextPhotos = await getPhotosByIds(nextIds);
+      if (requestRunId !== scanRun.current || !recoveryReady.current) return;
       const byId = new Map(nextPhotos.map((photo) => [photo.id, photo]));
       const orderedPhotos = nextIds
         .map((id) => byId.get(id))
@@ -433,6 +435,7 @@ export function usePhotoLibrary() {
   }, [similarityGroups]);
 
   const loadMoreDuplicatePhotos = useCallback(async (groupKey: string, kind: "exact" | "candidate") => {
+    const requestRunId = scanRun.current;
     const requestKey = `${kind}:${groupKey}`;
     if (duplicatePageRequests.current.has(requestKey)) return;
     const groups = kind === "exact" ? exactDuplicateGroups : candidateGroups;
@@ -446,6 +449,7 @@ export function usePhotoLibrary() {
       const nextPhotos = await getDuplicateGroupPhotosPage(
         scanId, groupKey, kind, group.photos.length, PERCEPTUAL_DISPLAY_LIMIT
       );
+      if (requestRunId !== scanRun.current || !recoveryReady.current) return;
       if (nextPhotos.length === 0) return;
 
       const updateGroups = (current: MetadataCandidateGroup[]) => current.map((item) => {
