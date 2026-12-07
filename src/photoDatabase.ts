@@ -828,7 +828,6 @@ export async function getMetadataDuplicateCandidates(scanId: string): Promise<Me
       HAVING COUNT(*) > 1
         AND SUM(CASE WHEN content_hash IS NULL THEN 1 ELSE 0 END) > 0
       ORDER BY bucket_count DESC, file_size DESC, width DESC, height DESC
-      LIMIT 80
     )
     SELECT p.file_size, p.width, p.height, p.asset_id, p.uri, p.filename, p.creation_time,
       (SELECT COUNT(*) FROM photos total
@@ -886,7 +885,6 @@ export async function getExactDuplicateGroups(scanId: string): Promise<MetadataC
       GROUP BY content_hash
       HAVING COUNT(*) > 1
       ORDER BY hash_count DESC, content_hash ASC
-      LIMIT 100
     )
     SELECT p.content_hash, p.asset_id, p.uri, p.filename, p.width, p.height,
       p.creation_time, p.file_size,
@@ -1303,7 +1301,7 @@ export async function getExactDuplicateVideoGroups(scanId: string): Promise<Vide
       SELECT content_hash,COUNT(*) AS n FROM videos
       WHERE last_seen_scan_id=? AND content_hash IS NOT NULL
       GROUP BY content_hash HAVING COUNT(*)>1
-      ORDER BY n DESC,content_hash ASC LIMIT 100
+      ORDER BY n DESC,content_hash ASC
     ), ranked AS (
       SELECT v.content_hash,v.asset_id,v.uri,v.filename,v.width,v.height,v.creation_time,
         v.modification_time,v.duration,v.file_size,
