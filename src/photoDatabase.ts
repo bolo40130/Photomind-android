@@ -608,7 +608,7 @@ export async function getUnhashedCandidatePhotos(scanId: string, limit = 50) {
       AND NOT EXISTS (
         SELECT 1 FROM photo_hash_failures f
         WHERE f.scan_id=p.last_seen_scan_id AND f.asset_id=p.asset_id
-          AND f.modification_time=p.modification_time AND f.file_size=p.file_size
+          AND f.modification_time=p.modification_time AND f.file_size=COALESCE(p.file_size,0)
           AND f.width=p.width AND f.height=p.height AND f.next_retry_at>?
       )
     ORDER BY p.file_size DESC, p.asset_id ASC
@@ -667,7 +667,7 @@ export async function getPhotoHashFailureCount(scanId: string): Promise<number> 
      INNER JOIN photos p ON p.asset_id=f.asset_id
        AND p.last_seen_scan_id=f.scan_id
        AND p.modification_time=f.modification_time
-       AND p.file_size=f.file_size AND p.width=f.width AND p.height=f.height
+       AND COALESCE(p.file_size,0)=f.file_size AND p.width=f.width AND p.height=f.height
      WHERE f.scan_id=?
        AND EXISTS (SELECT 1 FROM photos peer WHERE peer.last_seen_scan_id=p.last_seen_scan_id
          AND peer.file_size=p.file_size AND peer.width=p.width AND peer.height=p.height
@@ -1231,7 +1231,7 @@ export async function getUnhashedVideoCandidates(scanId: string, limit = 40): Pr
        AND NOT EXISTS (
          SELECT 1 FROM video_hash_failures f
          WHERE f.scan_id=v.last_seen_scan_id AND f.asset_id=v.asset_id
-           AND f.modification_time=v.modification_time AND f.file_size=v.file_size
+           AND f.modification_time=v.modification_time AND f.file_size=COALESCE(v.file_size,0)
            AND f.width=v.width AND f.height=v.height AND f.duration=v.duration
            AND f.next_retry_at>?
        )
@@ -1287,7 +1287,7 @@ export async function getVideoHashFailureCount(scanId: string): Promise<number> 
      INNER JOIN videos v ON v.asset_id=f.asset_id
        AND v.last_seen_scan_id=f.scan_id
        AND v.modification_time=f.modification_time
-       AND v.file_size=f.file_size
+       AND COALESCE(v.file_size,0)=f.file_size
        AND v.width=f.width AND v.height=f.height AND v.duration=f.duration
      WHERE f.scan_id=?
        AND EXISTS (SELECT 1 FROM videos peer WHERE peer.last_seen_scan_id=v.last_seen_scan_id
