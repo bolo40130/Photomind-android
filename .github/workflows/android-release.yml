@@ -64,15 +64,30 @@ jobs:
       - name: Verify native photo file-size fallback
         run: npm run test:photo-size
 
+      - name: Test persistent Android signing configuration
+        run: npm run test:signing
+
       - name: Validate Expo prebuild configuration
         run: npx expo config --type prebuild --json > "$RUNNER_TEMP/photomind-expo-config.json"
 
       - name: Generate Android native project
         run: npx expo prebuild --platform android --non-interactive
 
+      - name: Configure persistent private release signing when credentials are available
+        run: node scripts/configure-android-signing.mjs
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+
       - name: Assemble optimized Release APK
         working-directory: android
         run: ./gradlew --no-daemon --stacktrace assembleRelease
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
 
       - name: Verify APK signature and calculate checksum
         shell: bash
@@ -83,6 +98,12 @@ jobs:
           test -n "$APKSIGNER"
           "$APKSIGNER" verify --verbose --print-certs "$APK"
           sha256sum "$APK"
+          if [[ -n "${ANDROID_KEYSTORE_BASE64:-}" ]]; then
+            ! "$APKSIGNER" verify --print-certs "$APK" | grep -F "CN=Android Debug"
+            echo "Private release certificate is active."
+          else
+            echo "WARNING: debug certificate detected; do not distribute this APK as the final release."
+          fi
 
       - name: Upload Release APK artifact
         uses: actions/upload-artifact@v4
