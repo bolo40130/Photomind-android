@@ -162,4 +162,29 @@ function sortedIds(group) {
   assert.equal(cursorParamCount, basePlaceholderCount + cursorPlaceholderCount, "cursor-page SQLite bind count must match SQL");
 }
 
-console.log("PhotoMind unit tests passed (7 scenarios, including BK-tree brute-force and SQLite binding checks).");
+// Guard the user-facing photo and video duplicate pagination queries too.
+{
+  const databaseSource = fs.readFileSync("src/photoDatabase.ts", "utf8");
+  const checkQuery = (functionName, expectedParameters) => {
+    const start = databaseSource.indexOf(\`export async function \${functionName}(\`);
+    const next = databaseSource.indexOf("export async function ", start + 1);
+    assert.ok(start >= 0 && next > start, \`\${functionName} must exist\`);
+    const functionSource = databaseSource.slice(start, next);
+    const callStart = functionSource.indexOf("db.getAllAsync");
+    const templateStart = functionSource.indexOf("\x60", callStart);
+    const templateEnd = functionSource.indexOf("\x60", templateStart + 1);
+    assert.ok(callStart >= 0 && templateStart > callStart && templateEnd > templateStart,
+      \`\${functionName} must use a parameterized SQL template\`);
+    const sql = functionSource.slice(templateStart + 1, templateEnd);
+    const placeholders = (sql.match(/\?/g) ?? []).length;
+    assert.equal(placeholders, expectedParameters, \`\${functionName} SQL placeholder count\`);
+    const args = functionSource.slice(templateEnd + 1).match(/^\s*,([\s\S]*?)\);/);
+    assert.ok(args, \`\${functionName} must pass SQL arguments\`);
+    const passed = args[1].split(",").filter((part) => part.trim()).length;
+    assert.equal(passed, expectedParameters, \`\${functionName} SQL argument count\`);
+  };
+  checkQuery("getDuplicateGroupPhotosPage", 4);
+  checkQuery("getMoreDuplicateVideoItems", 4);
+}
+
+console.log("PhotoMind unit tests passed (8 scenarios, including BK-tree brute-force and photo/video SQLite paging guards).");
