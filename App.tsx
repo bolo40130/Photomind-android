@@ -267,7 +267,7 @@ function BurstPage({groups, similarityGroups, visualAnalyzing, visualProgress, v
             <Text style={styles.compareName} numberOfLines={2}>{photo.filename}</Text>
             <Text style={styles.compareMeta}>{photo.width} × {photo.height}</Text>
             <Text style={styles.compareMeta}>{formatBytes(photo.fileSize)}</Text>
-            <Pressable onPress={() => onToggleSelected(photo.id)} style={[styles.visualActionButton, selectedIds.includes(photo.id) && {backgroundColor:c.danger ?? "#C53B45"}]}>
+            <Pressable onPress={() => onToggleSelected(photo.id)} style={[styles.visualActionButton, selectedIds.includes(photo.id) && {backgroundColor:"#C53B45"}]}>
               <Text style={styles.visualActionText}>{selectedIds.includes(photo.id) ? "已标记待删除 · 撤销选择" : `标记${index === 0 ? "左侧" : "右侧"}为待删除`}</Text>
             </Pressable>
           </View>)}
