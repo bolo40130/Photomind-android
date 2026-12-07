@@ -190,7 +190,28 @@ function sortedIds(group) {
       functionName + " SQL placeholder count including dynamic predicates");
     const args = functionSource.slice(templateEnd + 1).match(/^\s*,([\s\S]*?)\);/);
     assert.ok(args, functionName + " must pass SQL arguments");
-    const passed = args[1].split(",").filter((part) => part.trim()).length;
+    const passed = (() => {
+      let depth = 0;
+      let quote = null;
+      let count = args[1].trim() ? 1 : 0;
+      for (let index = 0; index < args[1].length; index += 1) {
+        const character = args[1][index];
+        if (quote) {
+          if (character === quote && args[1][index - 1] !== "\\\\") quote = null;
+          continue;
+        }
+        if (character === "'" || character === '"' || character === "`") {
+          quote = character;
+        } else if (character === "(" || character === "[" || character === "{") {
+          depth += 1;
+        } else if (character === ")" || character === "]" || character === "}") {
+          depth -= 1;
+        } else if (character === "," && depth === 0) {
+          count += 1;
+        }
+      }
+      return count;
+    })();
     assert.equal(passed, expectedParameters, functionName + " SQL argument count");
   };
   checkQuery("getDuplicateGroupPhotosPage", 4, 1);
