@@ -165,7 +165,7 @@ function sortedIds(group) {
 // Guard the user-facing photo and video duplicate pagination queries too.
 {
   const databaseSource = fs.readFileSync("src/photoDatabase.ts", "utf8");
-  const checkQuery = (functionName, expectedParameters) => {
+  const checkQuery = (functionName, expectedParameters, dynamicPredicateParameters = 0) => {
     const start = databaseSource.indexOf("export async function " + functionName + "(");
     const next = databaseSource.indexOf("export async function ", start + 1);
     assert.ok(start >= 0 && next > start, functionName + " must exist");
@@ -178,13 +178,22 @@ function sortedIds(group) {
       functionName + " must use a parameterized SQL template");
     const sql = functionSource.slice(templateStart + 1, templateEnd);
     const placeholders = (sql.match(/\?/g) ?? []).length;
-    assert.equal(placeholders, expectedParameters, functionName + " SQL placeholder count");
+    if (dynamicPredicateParameters > 0) {
+      const predicate = functionSource.match(/const predicate = kind === "exact"\s*\?\s*"([^"]+)"\s*:\s*"([^"]+)";/);
+      assert.ok(predicate, functionName + " must define both dynamic SQL predicates");
+      for (const branch of [predicate[1], predicate[2]]) {
+        assert.equal((branch.match(/\?/g) ?? []).length, dynamicPredicateParameters,
+          functionName + " dynamic predicate bind count");
+      }
+    }
+    assert.equal(placeholders + dynamicPredicateParameters, expectedParameters,
+      functionName + " SQL placeholder count including dynamic predicates");
     const args = functionSource.slice(templateEnd + 1).match(/^\s*,([\s\S]*?)\);/);
     assert.ok(args, functionName + " must pass SQL arguments");
     const passed = args[1].split(",").filter((part) => part.trim()).length;
     assert.equal(passed, expectedParameters, functionName + " SQL argument count");
   };
-  checkQuery("getDuplicateGroupPhotosPage", 4);
+  checkQuery("getDuplicateGroupPhotosPage", 4, 1);
   checkQuery("getMoreDuplicateVideoItems", 4);
 }
 
