@@ -19,8 +19,6 @@ import expo.modules.kotlin.modules.ModuleDefinition
 import java.io.ByteArrayOutputStream
 import java.security.MessageDigest
 import java.util.Locale
-import kotlin.math.PI
-import kotlin.math.cos
 
 private const val TRASH_REQUEST_LIMIT = 500
 
@@ -482,61 +480,10 @@ class PhotoFeaturesModule : Module() {
 
     val oriented = applyExifOrientation(decoded, orientation)
     if (oriented !== decoded) decoded.recycle()
-    val scaled = Bitmap.createScaledBitmap(oriented, 32, 32, true)
-    if (scaled !== oriented) oriented.recycle()
-
-    try {
-      val pixels = Array(32) { y ->
-        DoubleArray(32) { x ->
-          val color = scaled.getPixel(x, y)
-          val red = (color shr 16) and 0xff
-          val green = (color shr 8) and 0xff
-          val blue = color and 0xff
-          0.299 * red + 0.587 * green + 0.114 * blue
-        }
-      }
-
-      val cosine = Array(8) { frequency ->
-        DoubleArray(32) { position ->
-          cos((2.0 * position + 1.0) * frequency * PI / 64.0)
-        }
-      }
-
-      val horizontal = Array(32) { y ->
-        DoubleArray(8) { u ->
-          var sum = 0.0
-          for (x in 0 until 32) sum += pixels[y][x] * cosine[u][x]
-          sum
-        }
-      }
-
-      val coefficients = Array(8) { v ->
-        DoubleArray(8) { u ->
-          var sum = 0.0
-          for (y in 0 until 32) sum += horizontal[y][u] * cosine[v][y]
-          sum
-        }
-      }
-
-      val acValues = ArrayList<Double>(63)
-      for (v in 0 until 8) {
-        for (u in 0 until 8) {
-          if (v != 0 || u != 0) acValues.add(coefficients[v][u])
-        }
-      }
-      acValues.sort()
-      val median = acValues[acValues.size / 2]
-
-      var hash = 0L
-      for (v in 0 until 8) {
-        for (u in 0 until 8) {
-          hash = hash shl 1
-          if (coefficients[v][u] > median) hash = hash or 1L
-        }
-      }
-      return String.format(Locale.US, "%016x", hash)
+    return try {
+      PerceptualHash.fromBitmap(oriented)
     } finally {
-      scaled.recycle()
+      oriented.recycle()
     }
   }
 
