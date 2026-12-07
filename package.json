@@ -12,7 +12,8 @@
     "check:interactions": "node scripts/check-interactions.mjs",
     "test:unit": "node scripts/test-perceptual-groups.mjs",
     "test:photo-size": "node scripts/test-photo-file-size-fallback.mjs",
-    "test:signing": "node scripts/test-android-signing.mjs"
+    "test:signing": "node scripts/test-android-signing.mjs",
+    "test:media-runtime": "node scripts/test-media-runtime-contracts.mjs"
   },
   "dependencies": {
     "expo": "~54.0.38",
