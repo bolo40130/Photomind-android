@@ -1218,12 +1218,16 @@ export async function getUnhashedVideoCandidates(scanId: string, limit = 40): Pr
   const now = Date.now();
   return db.getAllAsync<VideoDuplicateItem>(
     `SELECT v.asset_id AS id,v.uri,v.filename,v.width,v.height,v.creation_time AS creationTime,
-      v.modification_time AS modificationTime,v.duration,v.file_size AS fileSize
+      v.modification_time AS modificationTime,v.duration,COALESCE(v.file_size,0) AS fileSize
      FROM videos v
-     WHERE v.last_seen_scan_id=? AND v.file_size IS NOT NULL AND v.file_size>0
-       AND v.content_hash IS NULL
+     WHERE v.last_seen_scan_id=? AND v.content_hash IS NULL
        AND EXISTS (SELECT 1 FROM videos peer WHERE peer.last_seen_scan_id=v.last_seen_scan_id
-         AND peer.file_size=v.file_size AND peer.asset_id!=v.asset_id)
+         AND peer.asset_id!=v.asset_id
+         AND (
+           (v.file_size IS NOT NULL AND v.file_size>0 AND peer.file_size=v.file_size)
+           OR ((v.file_size IS NULL OR v.file_size<=0 OR peer.file_size IS NULL OR peer.file_size<=0)
+             AND peer.width=v.width AND peer.height=v.height AND peer.duration=v.duration)
+         ))
        AND NOT EXISTS (
          SELECT 1 FROM video_hash_failures f
          WHERE f.scan_id=v.last_seen_scan_id AND f.asset_id=v.asset_id
