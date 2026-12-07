@@ -166,7 +166,7 @@ function sortedIds(group) {
 {
   const databaseSource = fs.readFileSync("src/photoDatabase.ts", "utf8");
   const checkQuery = (functionName, expectedParameters) => {
-    const start = databaseSource.indexOf(\`export async function \${functionName}(\`);
+    const start = databaseSource.indexOf("export async function " + functionName + "(");
     const next = databaseSource.indexOf("export async function ", start + 1);
     assert.ok(start >= 0 && next > start, \`\${functionName} must exist\`);
     const functionSource = databaseSource.slice(start, next);
