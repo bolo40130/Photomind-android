@@ -49,6 +49,7 @@ const PAGE_SIZE = 100;
 const HASH_BATCH_SIZE = 40;
 const PERCEPTUAL_PAGE_SIZE = 500;
 const PERCEPTUAL_DISPLAY_LIMIT = 24;
+const PERCEPTUAL_INITIAL_PHOTOS = 2;
 
 async function loadPerceptualGroups(scanId: string): Promise<PerceptualCandidateGroup[]> {
   const records: PerceptualPhoto[] = [];
@@ -66,14 +67,14 @@ async function loadPerceptualGroups(scanId: string): Promise<PerceptualCandidate
   }
 
   const references = buildPerceptualGroups(records);
-  const displayIds = references.flatMap((group) => group.photoIds.slice(0, PERCEPTUAL_DISPLAY_LIMIT));
+  const displayIds = references.flatMap((group) => group.photoIds.slice(0, PERCEPTUAL_INITIAL_PHOTOS));
   const photos = await getPhotosByIds(displayIds);
   const byId = new Map(photos.map((photo) => [photo.id, photo]));
 
   return references.map((group) => ({
     ...group,
     photos: group.photoIds
-      .slice(0, PERCEPTUAL_DISPLAY_LIMIT)
+      .slice(0, PERCEPTUAL_INITIAL_PHOTOS)
       .map((id) => byId.get(id))
       .filter((photo): photo is NonNullable<typeof photo> => photo !== undefined)
   }));
