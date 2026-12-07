@@ -11,7 +11,8 @@
     "android:release": "expo prebuild --platform android && cd android && ./gradlew assembleRelease",
     "check:interactions": "node scripts/check-interactions.mjs",
     "test:unit": "node scripts/test-perceptual-groups.mjs",
-    "test:photo-size": "node scripts/test-photo-file-size-fallback.mjs"
+    "test:photo-size": "node scripts/test-photo-file-size-fallback.mjs",
+    "test:signing": "node scripts/test-android-signing.mjs"
   },
   "dependencies": {
     "expo": "~54.0.38",
