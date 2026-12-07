@@ -269,6 +269,9 @@ function CategoryPage({similar, candidateGroups, exactDuplicateGroups, burstGrou
   const [selectedPhoto, setSelectedPhoto] = useState<MetadataCandidatePhoto | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [loadingDuplicateKey, setLoadingDuplicateKey] = useState<string | null>(null);
+  useEffect(() => {
+    if (scanning || hashing) setSelectedIds([]);
+  }, [scanning, hashing]);
   const toggleSelected = (id:string) => setSelectedIds((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
   const selectedCount = selectedIds.length;
   const confirmTrash = () => {
@@ -277,6 +280,12 @@ function CategoryPage({similar, candidateGroups, exactDuplicateGroups, burstGrou
       return;
     }
     if (selectedIds.length === 0) return;
+    const eligibleIds = new Set(exactDuplicateGroups.flatMap((group) => group.photos.map((photo) => photo.id)));
+    if (selectedIds.some((id) => !eligibleIds.has(id))) {
+      setSelectedIds([]);
+      Alert.alert("选择已过期", "扫描结果已变化，之前的选择已清空。请重新选择当前已确认重复组中的照片。");
+      return;
+    }
     const selected = new Set(selectedIds);
     const wouldRemoveEveryCopy = exactDuplicateGroups.some((group) =>
       group.photos.length === group.totalCount
@@ -464,6 +473,9 @@ function VideoDuplicateRow({video,selected,onToggle,showThumbnail}:{video:VideoD
 function VideoDuplicatePage({videoCount, scanComplete, groups, scanning, hashing, scannedCount, hashingCount, error, permission, showThumbnails, onScan, onCancel, onLoadMore}:{videoCount:number|null;scanComplete:boolean;groups:VideoDuplicateGroup[];scanning:boolean;hashing:boolean;scannedCount:number;hashingCount:number;error:string|null;permission:string;showThumbnails:boolean;onScan:()=>void;onCancel:()=>void;onLoadMore:(groupKey:string)=>Promise<void>}) {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [loadingMoreKey,setLoadingMoreKey] = useState<string|null>(null);
+  useEffect(() => {
+    if (scanning || hashing) setSelectedIds([]);
+  }, [scanning, hashing]);
   const toggle = (id:string) => setSelectedIds((current)=>current.includes(id)?current.filter((item)=>item!==id):current.concat(id));
   const confirmTrash = () => {
     if (scanning || hashing) {
@@ -471,6 +483,12 @@ function VideoDuplicatePage({videoCount, scanComplete, groups, scanning, hashing
       return;
     }
     if (selectedIds.length === 0) return;
+    const eligibleIds = new Set(groups.flatMap((group) => group.videos.map((video) => video.id)));
+    if (selectedIds.some((id) => !eligibleIds.has(id))) {
+      setSelectedIds([]);
+      Alert.alert("选择已过期", "扫描结果已变化，之前的选择已清空。请重新选择当前已确认重复组中的视频。");
+      return;
+    }
     const selected = new Set(selectedIds);
     const wouldRemoveEveryCopy = groups.some((group) =>
       group.videos.length === group.totalCount
