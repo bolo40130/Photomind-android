@@ -59,6 +59,19 @@ if ((sourceText.match(/if \(scanning \|\| hashing\) \{/g) || []).length < 2) {
 if ((sourceText.match(/disabled=\{scanning\|\|hashing\}/g) || []).length < 2) {
   failures.push("Trash action buttons must be disabled while a scan or hash pass is active.");
 }
+// Selection state must be cleared during a new scan, and deletion must be
+// constrained to currently displayed, hash-confirmed duplicate groups.
+if ((sourceText.match(/if \(scanning \|\| hashing\) setSelectedIds\(\[\]\);/g) || []).length < 2) {
+  failures.push("Photo and video selections must be cleared when scanning or hashing starts.");
+}
+for (const required of [
+  "const eligibleIds = new Set(exactDuplicateGroups.flatMap((group) => group.photos.map((photo) => photo.id)));",
+  "const eligibleIds = new Set(groups.flatMap((group) => group.videos.map((video) => video.id)));",
+  "selectedIds.some((id) => !eligibleIds.has(id))"
+]) {
+  if (!sourceText.includes(required)) failures.push("Trash selection must be limited to currently confirmed duplicate groups: " + required);
+}
+
 if (!sourceText.includes('onPress={(scanning||hashing)?onCancel:onScan}')) {
   failures.push("Home scan control must allow canceling both enumeration and hash verification.");
 }
