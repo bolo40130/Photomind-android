@@ -263,7 +263,7 @@ function BurstPage({groups, similarityGroups, visualAnalyzing, visualProgress, v
         </View>
         {compareGroup && compareGroup.photos.length >= comparePairIndex + 2 ? <View style={styles.compareColumns}>
           {compareGroup.photos.slice(comparePairIndex, comparePairIndex + 2).map((photo, index) => <View key={photo.id} style={styles.compareItem}>
-            <Image source={{uri:photo.uri}} resizeMode="contain" style={styles.compareImage}/>
+            <Pressable onPress={() => setSelectedPhoto(photo)}><Image source={{uri:photo.uri}} resizeMode="contain" style={styles.compareImage}/></Pressable>
             <Text style={styles.compareName} numberOfLines={2}>{photo.filename}</Text>
             <Text style={styles.compareMeta}>{photo.width} × {photo.height}</Text>
             <Text style={styles.compareMeta}>{formatBytes(photo.fileSize)}</Text>
@@ -285,7 +285,7 @@ function BurstPage({groups, similarityGroups, visualAnalyzing, visualProgress, v
             setComparePairIndex(nextPair);
           }} style={[styles.visualActionButton,{flex:1,opacity:comparePairIndex+2>=compareGroup.totalCount?0.4:1}]}><Text style={styles.visualActionText}>{loadingMoreKey===compareGroup.key?"正在加载…":"下一组"}</Text></Pressable>
         </View> : null}
-        <Text style={styles.previewHint}>只有你明确标记的照片才会进入待删除列表。相似度不是删除结论；未标记的照片默认保留。</Text>
+        <Text style={styles.previewHint}>点击任一照片可单独放大查看。只有你明确标记的照片才会进入待删除列表；未标记的照片默认保留。</Text>
       </View>
     </Modal>
   </ScrollView>;
