@@ -1,0 +1,40 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+
+const database = await readFile(new URL("../src/photoDatabase.ts", import.meta.url), "utf8");
+const videoHook = await readFile(new URL("../src/useVideoLibrary.ts", import.meta.url), "utf8");
+const app = await readFile(new URL("../App.tsx", import.meta.url), "utf8");
+
+const perceptualStart = database.indexOf("export async function getUnhashedPerceptualPhotos");
+const perceptualEnd = database.indexOf("export async function savePerceptualHash", perceptualStart);
+assert.ok(perceptualStart >= 0 && perceptualEnd > perceptualStart, "perceptual query must exist");
+const perceptualQuery = database.slice(perceptualStart, perceptualEnd);
+assert.match(perceptualQuery, /\`, scanId, limit\);/, "perceptual query must bind exactly scanId and limit");
+assert.doesNotMatch(perceptualQuery, /\`, scanId, scanId, limit\);/, "perceptual query must not pass an extra SQLite bind value");
+
+const photoCandidates = database.slice(
+  database.indexOf("export async function getUnhashedCandidatePhotos"),
+  database.indexOf("export async function saveContentHash")
+);
+assert.match(photoCandidates, /COALESCE\(p\.file_size, 0\)/, "unknown-size photos must remain eligible for SHA-256");
+assert.match(photoCandidates, /p\.file_size IS NULL/, "unknown-size photos must be matched to same-dimension peers");
+
+const videoCandidates = database.slice(
+  database.indexOf("export async function getUnhashedVideoCandidates"),
+  database.indexOf("export async function saveVideoContentHash")
+);
+assert.match(videoCandidates, /COALESCE\(v\.file_size,0\)/, "unknown-size videos must remain eligible for SHA-256");
+assert.match(videoCandidates, /peer\.duration=v\.duration/, "unknown-size videos must use matching metadata as a safe prefilter");
+
+const videoScan = videoHook.slice(videoHook.indexOf("const current = await MediaLibrary.getPermissionsAsync"), videoHook.indexOf("let cursor: string | undefined"));
+assert.match(videoScan, /if \(!current\.granted\)\s*\{\s*response = await MediaLibrary\.requestPermissionsAsync\(false, \["video"\]\);/);
+assert.match(videoScan, /if \(!response\.granted\)/);
+assert.doesNotMatch(videoScan, /response\.accessPrivileges !== "limited"/, "limited photo access must not grant video access");
+
+assert.match(app, /开始逐组对比/);
+assert.match(app, /标记.*为待删除/);
+assert.match(app, /onConfirmTrash=\{confirmTrash\}/);
+assert.match(app, /\.\.\.\(similar \? similarityGroups\.flatMap\(\(group\) => group\.photoIds\) : \[\]\)/);
+assert.match(app, /只有你明确标记的照片才会进入待删除列表/);
+
+console.log("Media runtime contracts passed: SQLite bindings, unknown-size hashing, explicit video permission, and human pairwise review.");
