@@ -12,7 +12,11 @@ import java.util.Locale
 object PerceptualHash {
   fun fromBitmap(source: Bitmap): String {
     require(source.width > 0 && source.height > 0) { "Invalid image dimensions." }
-    val scaled = Bitmap.createScaledBitmap(source, 32, 32, true)
+    val scaled = if (source.width == 32 && source.height == 32) {
+      source
+    } else {
+      Bitmap.createScaledBitmap(source, 32, 32, true)
+    }
     try {
       val pixels = Array(32) { y ->
         DoubleArray(32) { x ->
@@ -62,7 +66,9 @@ object PerceptualHash {
       }
       return String.format(Locale.US, "%016x", hash)
     } finally {
-      scaled.recycle()
+      // The caller owns source. createScaledBitmap may return source unchanged
+      // when dimensions already match, so recycle only a distinct temporary bitmap.
+      if (scaled !== source) scaled.recycle()
     }
   }
 
