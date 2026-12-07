@@ -82,6 +82,17 @@ function sortedIds(group) {
 }
 
 
+// The app default must not silently truncate libraries with more than 200 groups.
+{
+  const photos = [];
+  for (let group = 0; group < 205; group += 1) {
+    const hash = hashWithBits(group * 16);
+    photos.push(photo(`large-${group}-a`, hash), photo(`large-${group}-b`, hash));
+  }
+  const groups = buildPerceptualGroups(photos, 0);
+  assert.equal(groups.length, 205);
+}
+
 // Deterministic property check: the BK-tree search must return the same greedy
 // groups as a brute-force Hamming-distance scan across clustered 64-bit hashes.
 {
