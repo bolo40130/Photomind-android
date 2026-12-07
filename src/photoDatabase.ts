@@ -416,7 +416,7 @@ export async function completePhotoEnumeration(scanId: string, reconcileStale: b
            WHERE p.asset_id=photo_hash_failures.asset_id
              AND p.last_seen_scan_id=photo_hash_failures.scan_id
              AND p.modification_time=photo_hash_failures.modification_time
-             AND p.file_size=photo_hash_failures.file_size
+             AND COALESCE(p.file_size,0)=photo_hash_failures.file_size
              AND p.width=photo_hash_failures.width
              AND p.height=photo_hash_failures.height
          )`,
