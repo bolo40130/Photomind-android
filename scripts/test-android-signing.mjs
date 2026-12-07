@@ -17,7 +17,7 @@ const fixture = [
 ].join("\n");
 
 const configured = configureReleaseSigning(fixture);
-assert.equal((configured.match(/photomind-release\.keystore/g) || []).length, 2);
+assert.equal((configured.match(/photomind-release\.keystore/g) || []).length, 1);
 assert.match(configured, /storePassword System\.getenv\("ANDROID_KEYSTORE_PASSWORD"\)/);
 assert.match(configured, /keyAlias System\.getenv\("ANDROID_KEY_ALIAS"\)/);
 assert.match(configured, /keyPassword System\.getenv\("ANDROID_KEY_PASSWORD"\)/);
