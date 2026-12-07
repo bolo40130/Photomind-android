@@ -75,6 +75,26 @@ class PhotoFeaturesModule : Module() {
       computeSha256(uriString)
     }
 
+    AsyncFunction("getPhotoFileSize") { uriString: String ->
+      val context = appContext.reactContext
+        ?: throw IllegalStateException("PhotoMind Android context is unavailable.")
+      val uri = Uri.parse(uriString)
+      val queriedSize = context.contentResolver.query(
+        uri,
+        arrayOf(OpenableColumns.SIZE),
+        null,
+        null,
+        null
+      )?.use { cursor ->
+        if (cursor.moveToFirst() && !cursor.isNull(0)) {
+          cursor.getLong(0).takeIf { it > 0L }
+        } else null
+      }
+      queriedSize ?: context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { descriptor ->
+        descriptor.length.takeIf { it > 0L }
+      }
+    }
+
     AsyncFunction("getVideoFileSize") { uriString: String ->
       val context = appContext.reactContext
         ?: throw IllegalStateException("PhotoMind Android context is unavailable.")
