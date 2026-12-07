@@ -64,6 +64,9 @@ jobs:
       - name: Verify native photo file-size fallback
         run: npm run test:photo-size
 
+      - name: Verify media runtime contracts and pairwise review
+        run: npm run test:media-runtime
+
       - name: Test persistent Android signing configuration
         run: npm run test:signing
 
