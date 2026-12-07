@@ -13,9 +13,12 @@ android {
     versionCode 1
     versionName "0.1.0"
     consumerProguardFiles("consumer-rules.pro")
+    testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
   }
 }
 
 dependencies {
   implementation "androidx.exifinterface:exifinterface:1.4.1"
+  androidTestImplementation "androidx.test:runner:1.6.2"
+  androidTestImplementation "androidx.test.ext:junit:1.2.1"
 }
