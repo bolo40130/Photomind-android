@@ -30,7 +30,7 @@ import {
   setLastCompletedScanId,
   type MetadataCandidateGroup
 } from "./photoDatabase";
-import { computePerceptualHash, computeSha256, hasDetachedExternalVolumes, isPerceptualHashAvailable, isSha256Available } from "../modules/photo-features/src";
+import { computePerceptualHash, computeSha256, getPhotoFileSize, hasDetachedExternalVolumes, isPerceptualHashAvailable, isSha256Available } from "../modules/photo-features/src";
 import { buildPerceptualGroups, type PerceptualCandidateGroup, type PerceptualPhoto } from "./perceptualGroups";
 import { recoverPendingTrashOperations } from "./trashRecovery";
 
@@ -270,7 +270,7 @@ export function usePhotoLibrary() {
 
         const indexedRows = await getIndexedPhotoMetadata(page.assets.map((asset) => `${asset.id}::${asset.uri}`));
         const indexedById = new Map(indexedRows.map((row) => [row.id, row]));
-        const batch = page.assets.map((asset) => {
+        const batch = await Promise.all(page.assets.map(async (asset) => {
           const known = indexedById.get(`${asset.id}::${asset.uri}`);
           const unchanged = known !== undefined
             && known.modificationTime === asset.modificationTime
@@ -284,7 +284,17 @@ export function usePhotoLibrary() {
               const localFile = new File(asset.uri);
               if (localFile.exists && localFile.size > 0) fileSize = localFile.size;
             } catch {
-              // Keep the asset in the index even if its size cannot be read right now.
+              // ContentResolver below is a second local-only metadata path.
+            }
+            if (fileSize === undefined) {
+              try {
+                const nativeSize = await getPhotoFileSize(asset.uri);
+                if (nativeSize !== null && Number.isFinite(nativeSize) && nativeSize > 0) {
+                  fileSize = nativeSize;
+                }
+              } catch {
+                // Keep the asset indexed; never invent a size when providers deny access.
+              }
             }
           }
           return {
@@ -298,7 +308,7 @@ export function usePhotoLibrary() {
             modificationTime: asset.modificationTime,
             fileSize
           };
-        });
+        }));
 
         setPhotos((previous) => previous.length >= 60 ? previous : previous.concat(batch.slice(0, 60 - previous.length)));
         if (!indexWarningShown) {
