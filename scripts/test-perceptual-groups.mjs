@@ -86,7 +86,9 @@ function sortedIds(group) {
 {
   const photos = [];
   for (let group = 0; group < 205; group += 1) {
-    const hash = hashWithBits(group * 16);
+    const bits = [];
+    for (let bit = 0; bit < 8; bit += 1) if ((group & (1 << bit)) !== 0) bits.push(bit);
+    const hash = hashWithBits(...bits);
     photos.push(photo(`large-${group}-a`, hash), photo(`large-${group}-b`, hash));
   }
   const groups = buildPerceptualGroups(photos, 0);
