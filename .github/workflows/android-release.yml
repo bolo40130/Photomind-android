@@ -61,6 +61,9 @@ jobs:
       - name: Run perceptual grouping unit tests
         run: npm run test:unit
 
+      - name: Verify native photo file-size fallback
+        run: npm run test:photo-size
+
       - name: Validate Expo prebuild configuration
         run: npx expo config --type prebuild --json > "$RUNNER_TEMP/photomind-expo-config.json"
 
