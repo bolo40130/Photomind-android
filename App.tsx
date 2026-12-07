@@ -128,9 +128,11 @@ function formatBurstDuration(startTime:number,endTime:number) {
   return (startTime > 100_000_000_000 ? elapsed / 1000 : elapsed).toFixed(1);
 }
 
-function BurstPage({groups, similarityGroups, visualAnalyzing, visualProgress, visualError, photoCount, scanComplete, scanning, hashing, scannedCount, hashingCount, scanError, permission, onScan, onCancelScan, onAnalyze, onCancelAnalyze, onLoadMore}:{groups:BurstCandidateGroup[];similarityGroups:PerceptualCandidateGroup[];visualAnalyzing:boolean;visualProgress:number;visualError:string|null;photoCount:number|null;scanComplete:boolean;scanning:boolean;hashing:boolean;scannedCount:number;hashingCount:number;scanError:string|null;permission:string;onScan:()=>void;onCancelScan:()=>void;onAnalyze:()=>void;onCancelAnalyze:()=>void;onLoadMore:(groupKey:string)=>Promise<void>}) {
+function BurstPage({groups, similarityGroups, visualAnalyzing, visualProgress, visualError, photoCount, scanComplete, scanning, hashing, scannedCount, hashingCount, scanError, permission, selectedIds, onToggleSelected, onConfirmTrash, onScan, onCancelScan, onAnalyze, onCancelAnalyze, onLoadMore}:{groups:BurstCandidateGroup[];similarityGroups:PerceptualCandidateGroup[];visualAnalyzing:boolean;visualProgress:number;visualError:string|null;photoCount:number|null;scanComplete:boolean;scanning:boolean;hashing:boolean;scannedCount:number;hashingCount:number;scanError:string|null;permission:string;selectedIds:string[];onToggleSelected:(id:string)=>void;onConfirmTrash:()=>void;onScan:()=>void;onCancelScan:()=>void;onAnalyze:()=>void;onCancelAnalyze:()=>void;onLoadMore:(groupKey:string)=>Promise<void>}) {
   const [selectedPhoto, setSelectedPhoto] = useState<MetadataCandidatePhoto | null>(null);
-  const [compareGroup, setCompareGroup] = useState<PerceptualCandidateGroup | null>(null);
+  const [compareGroupKey, setCompareGroupKey] = useState<string | null>(null);
+  const [comparePairIndex, setComparePairIndex] = useState(0);
+  const compareGroup = similarityGroups.find((group) => group.key === compareGroupKey) ?? null;
   const [loadingMoreKey, setLoadingMoreKey] = useState<string | null>(null);
   return <ScrollView contentContainerStyle={styles.content}>
     <Header title="相似照片" subtitle="手动分析画面接近的照片，预览后再决定"/>
@@ -148,6 +150,14 @@ function BurstPage({groups, similarityGroups, visualAnalyzing, visualProgress, v
       </Pressable>
       {visualError?<Text style={styles.errorNote}>{visualError}</Text>:null}
     </View>
+    {selectedIds.length>0 ? <View style={styles.selectionBar}>
+      <View style={{flex:1}}>
+        <Text style={styles.selectionTitle}>已标记 {selectedIds.length} 张待删除照片</Text>
+        <Text style={styles.selectionHint}>相似结果仅供参考，删除前还需你确认并通过 Android 系统确认</Text>
+      </View>
+      <Pressable onPress={onConfirmTrash} disabled={scanning||hashing||visualAnalyzing} style={[styles.trashSelectionButton,(scanning||hashing||visualAnalyzing)&&{opacity:0.45}]}><Text style={styles.trashSelectionText}>检查并移入回收站</Text></Pressable>
+      <Pressable onPress={()=>selectedIds.forEach(onToggleSelected)} style={styles.clearSelection}><Text style={styles.clearSelectionText}>清空</Text></Pressable>
+    </View> : null}
     {(groups.length>0 || similarityGroups.length>0)?<>
       {groups.length>0?<View style={styles.candidateIntro}>
         <View style={styles.candidateIntroIcon}><Layers3 size={20} color={c.mintInk}/></View>
@@ -164,7 +174,7 @@ function BurstPage({groups, similarityGroups, visualAnalyzing, visualProgress, v
           </View>
           <View style={styles.confirmedPill}><Text style={styles.confirmedPillText}>相似建议</Text></View>
         </View>
-        {group.photos.length >= 2 ? <Pressable onPress={() => setCompareGroup(group)} style={styles.compareButton}><Text style={styles.compareButtonText}>并排对比前两张</Text></Pressable> : null}
+        {group.photos.length >= 2 ? <Pressable onPress={() => {setCompareGroupKey(group.key);setComparePairIndex(0);}} style={styles.compareButton}><Text style={styles.compareButtonText}>开始逐组对比 · 人工决定保留哪张</Text></Pressable> : null}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.candidatePhotos}>
           {group.photos.map((photo)=><View key={photo.id} style={styles.selectablePhoto}>
             <Pressable onPress={()=>setSelectedPhoto(photo)}><Image source={{uri:photo.uri}} style={styles.candidateThumb}/></Pressable>
@@ -242,24 +252,40 @@ function BurstPage({groups, similarityGroups, visualAnalyzing, visualProgress, v
         <Text style={styles.previewHint}>照片预览 · 请结合原图和文件信息自行判断</Text>
       </View>
     </Modal>
-    <Modal visible={compareGroup !== null} transparent animationType="fade" onRequestClose={() => setCompareGroup(null)}>
+    <Modal visible={compareGroupKey !== null} transparent animationType="fade" onRequestClose={() => setCompareGroupKey(null)}>
       <View style={styles.previewOverlay}>
         <View style={styles.previewHeader}>
           <View style={{flex:1}}>
-            <Text style={styles.previewTitle}>并排对比</Text>
-            <Text style={styles.previewMeta}>同组视觉相似候选 · 仅供人工判断</Text>
+            <Text style={styles.previewTitle}>相似照片 · 人工配对检查</Text>
+            <Text style={styles.previewMeta}>{compareGroup ? `第 ${comparePairIndex + 1} 组相邻对比 · 共 ${Math.max(1, compareGroup.totalCount - 1)} 组` : "正在读取对比组"}</Text>
           </View>
-          <Pressable onPress={() => setCompareGroup(null)} style={styles.previewClose}><Text style={styles.previewCloseText}>关闭</Text></Pressable>
+          <Pressable onPress={() => setCompareGroupKey(null)} style={styles.previewClose}><Text style={styles.previewCloseText}>关闭</Text></Pressable>
         </View>
-        {compareGroup && compareGroup.photos.length >= 2 ? <View style={styles.compareColumns}>
-          {compareGroup.photos.slice(0, 2).map((photo) => <View key={photo.id} style={styles.compareItem}>
+        {compareGroup && compareGroup.photos.length >= comparePairIndex + 2 ? <View style={styles.compareColumns}>
+          {compareGroup.photos.slice(comparePairIndex, comparePairIndex + 2).map((photo, index) => <View key={photo.id} style={styles.compareItem}>
             <Image source={{uri:photo.uri}} resizeMode="contain" style={styles.compareImage}/>
             <Text style={styles.compareName} numberOfLines={2}>{photo.filename}</Text>
             <Text style={styles.compareMeta}>{photo.width} × {photo.height}</Text>
             <Text style={styles.compareMeta}>{formatBytes(photo.fileSize)}</Text>
+            <Pressable onPress={() => onToggleSelected(photo.id)} style={[styles.visualActionButton, selectedIds.includes(photo.id) && {backgroundColor:c.danger ?? "#C53B45"}]}>
+              <Text style={styles.visualActionText}>{selectedIds.includes(photo.id) ? "已标记待删除 · 撤销选择" : `标记${index === 0 ? "左侧" : "右侧"}为待删除`}</Text>
+            </Pressable>
           </View>)}
+        </View> : <Text style={styles.previewHint}>请先加载更多照片，再继续下一组对比。</Text>}
+        {compareGroup ? <View style={{flexDirection:"row",gap:10,marginTop:16}}>
+          <Pressable disabled={comparePairIndex === 0} onPress={() => setComparePairIndex((value) => Math.max(0,value-1))} style={[styles.visualActionButton,{flex:1,opacity:comparePairIndex===0?0.4:1}]}><Text style={styles.visualActionText}>上一组</Text></Pressable>
+          <Pressable disabled={comparePairIndex + 2 >= compareGroup.totalCount} onPress={async () => {
+            const nextPair = comparePairIndex + 1;
+            if (nextPair + 1 >= compareGroup.photos.length && compareGroup.photos.length < compareGroup.totalCount) {
+              setLoadingMoreKey(compareGroup.key);
+              try { await onLoadMore(compareGroup.key); }
+              catch { Alert.alert("暂时无法加载","读取下一张相似照片失败，请稍后重试。"); return; }
+              finally { setLoadingMoreKey(null); }
+            }
+            setComparePairIndex(nextPair);
+          }} style={[styles.visualActionButton,{flex:1,opacity:comparePairIndex+2>=compareGroup.totalCount?0.4:1}]}><Text style={styles.visualActionText}>{loadingMoreKey===compareGroup.key?"正在加载…":"下一组"}</Text></Pressable>
         </View> : null}
-        <Text style={styles.previewHint}>感知哈希距离不是画质评分，也不代表其中一张可以安全删除。</Text>
+        <Text style={styles.previewHint}>只有你明确标记的照片才会进入待删除列表。相似度不是删除结论；未标记的照片默认保留。</Text>
       </View>
     </Modal>
   </ScrollView>;
@@ -280,10 +306,13 @@ function CategoryPage({similar, candidateGroups, exactDuplicateGroups, burstGrou
       return;
     }
     if (selectedIds.length === 0) return;
-    const eligibleIds = new Set(exactDuplicateGroups.flatMap((group) => group.photos.map((photo) => photo.id)));
+    const eligibleIds = new Set([
+      ...exactDuplicateGroups.flatMap((group) => group.photos.map((photo) => photo.id)),
+      ...(similar ? similarityGroups.flatMap((group) => group.photoIds) : [])
+    ]);
     if (selectedIds.some((id) => !eligibleIds.has(id))) {
       setSelectedIds([]);
-      Alert.alert("选择已过期", "扫描结果已变化，之前的选择已清空。请重新选择当前已确认重复组中的照片。");
+      Alert.alert("选择已过期", "扫描结果已变化，之前的选择已清空。请重新检查当前候选照片。");
       return;
     }
     const selected = new Set(selectedIds);
@@ -291,7 +320,11 @@ function CategoryPage({similar, candidateGroups, exactDuplicateGroups, burstGrou
       group.photos.length === group.totalCount
       && group.totalCount > 1
       && group.photos.every((photo) => selected.has(photo.id))
-    );
+    ) || (similar && similarityGroups.some((group) =>
+      group.photoIds.length === group.totalCount
+      && group.totalCount > 1
+      && group.photoIds.every((id) => selected.has(id))
+    ));
     if (wouldRemoveEveryCopy) {
       Alert.alert("请至少保留一份", "你选中了某个已确认重复组里的全部照片。请至少取消选择一张，避免把所有副本都移入回收站。");
       return;
@@ -348,7 +381,7 @@ function CategoryPage({similar, candidateGroups, exactDuplicateGroups, burstGrou
       }}
     ]);
   };
-  if (similar) return <BurstPage groups={burstGroups} similarityGroups={similarityGroups} visualAnalyzing={visualAnalyzing} visualProgress={visualProgress} visualError={visualError} photoCount={photoCount} scanComplete={scanComplete} scanning={scanning} hashing={hashing} scannedCount={scannedCount} hashingCount={hashingCount} scanError={scanError} permission={permission} onScan={onScan} onCancelScan={onCancelScan} onAnalyze={onAnalyze} onCancelAnalyze={onCancelAnalyze} onLoadMore={onLoadMore}/>;
+  if (similar) return <BurstPage groups={burstGroups} similarityGroups={similarityGroups} visualAnalyzing={visualAnalyzing} visualProgress={visualProgress} visualError={visualError} photoCount={photoCount} scanComplete={scanComplete} scanning={scanning} hashing={hashing} scannedCount={scannedCount} hashingCount={hashingCount} scanError={scanError} permission={permission} selectedIds={selectedIds} onToggleSelected={toggleSelected} onConfirmTrash={confirmTrash} onScan={onScan} onCancelScan={onCancelScan} onAnalyze={onAnalyze} onCancelAnalyze={onCancelAnalyze} onLoadMore={onLoadMore}/>;
   const hasResults = !similar && (candidateGroups.length > 0 || exactDuplicateGroups.length > 0);
   const hasFinishedEnumeration = scanComplete;
   return <ScrollView contentContainerStyle={styles.content}>
