@@ -670,8 +670,9 @@ export async function getPhotoHashFailureCount(scanId: string): Promise<number> 
        AND COALESCE(p.file_size,0)=f.file_size AND p.width=f.width AND p.height=f.height
      WHERE f.scan_id=?
        AND EXISTS (SELECT 1 FROM photos peer WHERE peer.last_seen_scan_id=p.last_seen_scan_id
-         AND peer.file_size=p.file_size AND peer.width=p.width AND peer.height=p.height
-         AND peer.asset_id!=p.asset_id)`,
+         AND peer.width=p.width AND peer.height=p.height
+         AND peer.asset_id!=p.asset_id
+         AND (peer.file_size=p.file_size OR peer.file_size IS NULL OR p.file_size IS NULL OR peer.file_size<=0))`,
     scanId
   );
   return row?.count ?? 0;
@@ -1291,7 +1292,10 @@ export async function getVideoHashFailureCount(scanId: string): Promise<number> 
        AND v.width=f.width AND v.height=f.height AND v.duration=f.duration
      WHERE f.scan_id=?
        AND EXISTS (SELECT 1 FROM videos peer WHERE peer.last_seen_scan_id=v.last_seen_scan_id
-         AND peer.file_size=v.file_size AND peer.asset_id!=v.asset_id)`,
+         AND peer.asset_id!=v.asset_id
+         AND ((v.file_size>0 AND peer.file_size=v.file_size)
+           OR ((v.file_size IS NULL OR v.file_size<=0 OR peer.file_size IS NULL OR peer.file_size<=0)
+             AND peer.width=v.width AND peer.height=v.height AND peer.duration=v.duration))`,
     scanId
   );
   return row?.count ?? 0;
