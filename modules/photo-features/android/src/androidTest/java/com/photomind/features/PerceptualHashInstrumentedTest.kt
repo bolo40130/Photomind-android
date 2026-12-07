@@ -1,0 +1,108 @@
+package com.photomind.features
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.ByteArrayOutputStream
+
+@RunWith(AndroidJUnit4::class)
+class PerceptualHashInstrumentedTest {
+  private fun makeScene(variant: Int, width: Int = 640, height: Int = 480): Bitmap {
+    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    canvas.drawColor(Color.rgb(226, 218, 198))
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    // A deterministic, spatially rich scene with large and small features.
+    paint.color = Color.rgb(35, 83, 112)
+    canvas.drawRect(width * 0.08f, height * 0.12f, width * 0.44f, height * 0.78f, paint)
+    paint.color = Color.rgb(190, 76, 48)
+    canvas.drawCircle(width * 0.69f, height * 0.36f, height * 0.19f, paint)
+    paint.color = Color.rgb(245, 190, 55)
+    canvas.drawRect(width * 0.51f, height * 0.67f, width * 0.91f, height * 0.84f, paint)
+    paint.color = Color.rgb(38, 118, 73)
+    for (i in 0 until 7) {
+      val x = width * (0.12f + i * 0.047f)
+      canvas.drawCircle(x, height * (0.88f - (i % 3) * 0.035f), width * 0.012f, paint)
+    }
+    if (variant != 0) {
+      paint.color = Color.argb(variant.coerceIn(1, 24), 255, 255, 255)
+      canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
+    }
+    return bitmap
+  }
+
+  private fun jpegRoundTrip(source: Bitmap, quality: Int): Bitmap {
+    val bytes = ByteArrayOutputStream()
+    source.compress(Bitmap.CompressFormat.JPEG, quality, bytes)
+    val decoded = BitmapFactoryCompat.decode(bytes.toByteArray())
+    bytes.close()
+    return decoded
+  }
+
+  @Test
+  fun originalAndResizedCompressedCopyAreSuggestedAsSimilar() {
+    val original = makeScene(0)
+    val resized = Bitmap.createScaledBitmap(original, 320, 240, true)
+    val compressed = jpegRoundTrip(resized, 58)
+    try {
+      val originalHash = PerceptualHash.fromBitmap(original)
+      val transformedHash = PerceptualHash.fromBitmap(compressed)
+      val distance = PerceptualHash.hammingDistance(originalHash, transformedHash)
+      assertEquals(16, originalHash.length)
+      assertEquals(16, transformedHash.length)
+      assertTrue("Expected resized/compressed copy to be within the 8-bit candidate threshold; distance=$distance", distance <= 8)
+    } finally {
+      original.recycle()
+      resized.recycle()
+      compressed.recycle()
+    }
+  }
+
+  @Test
+  fun unrelatedSceneIsNotSuggestedAsSimilar() {
+    val first = makeScene(0)
+    val unrelated = Bitmap.createBitmap(640, 480, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(unrelated)
+    canvas.drawColor(Color.BLACK)
+    val paint = Paint()
+    paint.color = Color.WHITE
+    for (x in 0 until 640 step 32) {
+      for (y in 0 until 480 step 32) {
+        if ((x / 32 + y / 32) % 2 == 0) canvas.drawRect(x.toFloat(), y.toFloat(), (x + 32).toFloat(), (y + 32).toFloat(), paint)
+      }
+    }
+    try {
+      val distance = PerceptualHash.hammingDistance(
+        PerceptualHash.fromBitmap(first),
+        PerceptualHash.fromBitmap(unrelated)
+      )
+      assertTrue("Unrelated visual content must not fall within the 8-bit candidate threshold; distance=$distance", distance > 8)
+    } finally {
+      first.recycle()
+      unrelated.recycle()
+    }
+  }
+
+  @Test
+  fun identicalPixelsHaveZeroDistance() {
+    val bitmap = makeScene(0)
+    try {
+      val hash = PerceptualHash.fromBitmap(bitmap)
+      assertEquals(0, PerceptualHash.hammingDistance(hash, hash))
+    } finally {
+      bitmap.recycle()
+    }
+  }
+}
+
+private object BitmapFactoryCompat {
+  fun decode(bytes: ByteArray): Bitmap =
+    android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+      ?: throw AssertionError("JPEG fixture could not be decoded")
+}
