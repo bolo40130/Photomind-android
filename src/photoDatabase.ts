@@ -590,18 +590,20 @@ export async function getUnhashedCandidatePhotos(scanId: string, limit = 50) {
   }>(`
     SELECT p.asset_id AS id, p.uri, p.filename, p.width, p.height,
       p.creation_time AS creationTime, p.modification_time AS modificationTime,
-      p.file_size AS fileSize
+      COALESCE(p.file_size, 0) AS fileSize
     FROM photos p
     WHERE p.last_seen_scan_id = ?
       AND p.content_hash IS NULL
-      AND p.file_size IS NOT NULL AND p.file_size > 0
       AND EXISTS (
         SELECT 1 FROM photos q
         WHERE q.last_seen_scan_id = p.last_seen_scan_id
           AND q.asset_id != p.asset_id
-          AND q.file_size = p.file_size
           AND q.width = p.width
           AND q.height = p.height
+          AND (
+            (p.file_size IS NOT NULL AND p.file_size > 0 AND q.file_size = p.file_size)
+            OR q.file_size IS NULL OR p.file_size IS NULL OR q.file_size <= 0
+          )
       )
       AND NOT EXISTS (
         SELECT 1 FROM photo_hash_failures f
@@ -695,7 +697,7 @@ export async function getUnhashedPerceptualPhotos(scanId: string, limit = 30) {
       )
     ORDER BY creation_time DESC
     LIMIT ?
-  `, scanId, scanId, limit);
+  `, scanId, limit);
 }
 
 export async function savePerceptualHash(assetId: string, hash: string, scanId: string) {
