@@ -86,7 +86,7 @@ function findNeighbors(root: HashNode, hash: HashParts, threshold: number, found
 export function buildPerceptualGroups(
   photos: PerceptualPhoto[],
   threshold = 8,
-  maxGroups = 200
+  maxGroups = Number.POSITIVE_INFINITY
 ): PerceptualGroupReference[] {
   if (photos.length < 2) return [];
 
