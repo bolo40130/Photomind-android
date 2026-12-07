@@ -25,7 +25,7 @@ concurrency:
 jobs:
   build-release-apk:
     name: Prebuild, compile and verify Android APK
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 55
     steps:
       - name: Check out development branch
