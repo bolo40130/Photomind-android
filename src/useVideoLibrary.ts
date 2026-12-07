@@ -250,16 +250,20 @@ export function useVideoLibrary() {
 
       const current = await MediaLibrary.getPermissionsAsync(false, ["video"]);
       let response = current;
-      if (!current.granted && current.accessPrivileges !== "limited") {
+      // Android 14+ can report limited photo access even when video access is
+      // not granted. A photo-only limited grant must never be treated as video permission.
+      if (!current.granted) {
         response = await MediaLibrary.requestPermissionsAsync(false, ["video"]);
       }
       if (scanRun.current !== runId) return;
-      if (!response.granted && response.accessPrivileges !== "limited") {
+      if (!response.granted) {
         setPermission("denied");
-        setError("需要视频访问权限才能读取本地视频。你可以在系统设置中允许访问。");
+        setError(response.canAskAgain
+          ? "尚未获得视频访问权限。请在系统弹窗中允许 PhotoMind 访问视频，然后重新扫描。"
+          : "系统当前未授予视频访问权限。请打开 Android 设置 → 应用 → PhotoMind → 权限，单独允许“视频”访问后返回重试。");
         return;
       }
-      setPermission(response.accessPrivileges === "limited" ? "limited" : "granted");
+      setPermission("granted");
 
       let cursor: string | undefined;
       let hasNextPage = true;
