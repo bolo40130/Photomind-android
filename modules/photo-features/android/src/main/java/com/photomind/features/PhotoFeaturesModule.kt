@@ -443,68 +443,7 @@ class PhotoFeaturesModule : Module() {
   private fun computeHash(uriString: String): String {
     val context = appContext.reactContext
       ?: throw IllegalStateException("PhotoMind Android context is unavailable.")
-    val uri = Uri.parse(uriString)
-
-    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    val boundsStream = context.contentResolver.openInputStream(uri)
-      ?: throw IllegalArgumentException("Unable to open the selected photo.")
-    boundsStream.use { input -> BitmapFactory.decodeStream(input, null, bounds) }
-
-    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
-      throw IllegalArgumentException("The selected photo has invalid image dimensions.")
-    }
-
-    val orientation = try {
-      context.contentResolver.openInputStream(uri)?.use { input ->
-        ExifInterface(input).getAttributeInt(
-          ExifInterface.TAG_ORIENTATION,
-          ExifInterface.ORIENTATION_NORMAL
-        )
-      } ?: ExifInterface.ORIENTATION_NORMAL
-    } catch (_: Exception) {
-      ExifInterface.ORIENTATION_NORMAL
-    }
-
-    var sampleSize = 1
-    while (bounds.outWidth / sampleSize > 64 || bounds.outHeight / sampleSize > 64) {
-      sampleSize *= 2
-    }
-
-    val options = BitmapFactory.Options().apply {
-      inSampleSize = sampleSize
-      inPreferredConfig = Bitmap.Config.ARGB_8888
-    }
-    val decoded = context.contentResolver.openInputStream(uri)?.use { input ->
-      BitmapFactory.decodeStream(input, null, options)
-    } ?: throw IllegalArgumentException("Unable to decode the selected photo.")
-
-    val oriented = applyExifOrientation(decoded, orientation)
-    if (oriented !== decoded) decoded.recycle()
-    return try {
-      PerceptualHash.fromBitmap(oriented)
-    } finally {
-      oriented.recycle()
-    }
+    return PerceptualHash.fromUri(context, Uri.parse(uriString))
   }
 
-  private fun applyExifOrientation(bitmap: Bitmap, orientation: Int): Bitmap {
-    val matrix = Matrix()
-    when (orientation) {
-      ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.setScale(-1f, 1f)
-      ExifInterface.ORIENTATION_ROTATE_180 -> matrix.setRotate(180f)
-      ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.setScale(1f, -1f)
-      ExifInterface.ORIENTATION_TRANSPOSE -> {
-        matrix.setRotate(90f)
-        matrix.postScale(-1f, 1f)
-      }
-      ExifInterface.ORIENTATION_ROTATE_90 -> matrix.setRotate(90f)
-      ExifInterface.ORIENTATION_TRANSVERSE -> {
-        matrix.setRotate(-90f)
-        matrix.postScale(-1f, 1f)
-      }
-      ExifInterface.ORIENTATION_ROTATE_270 -> matrix.setRotate(-90f)
-      else -> return bitmap
-    }
-    return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
-  }
 }
