@@ -1,6 +1,7 @@
 package com.photomind.features
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -8,11 +9,14 @@ import android.graphics.Path
 import android.graphics.LinearGradient
 import android.graphics.Shader
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.ByteArrayOutputStream
+import java.security.MessageDigest
 import kotlin.random.Random
 
 @RunWith(AndroidJUnit4::class)
@@ -249,6 +253,51 @@ class PerceptualHashInstrumentedTest {
     } finally {
       first.recycle()
       unrelated.recycle()
+    }
+  }
+
+  @Test
+  fun realCameraPhotographWithDifferentSha256RemainsSimilarAfterResizeAndCompression() {
+    val originalBytes = readPhotoAssetBytes("real-landscape.jpg")
+    val original = readPhotoAsset("real-landscape.jpg")
+    val resized = Bitmap.createScaledBitmap(original, 640, 426, true)
+    val transformedBytes = jpegBytes(resized, 42)
+    val transformed = BitmapFactoryCompat.decode(transformedBytes)
+    try {
+      val originalSha = MessageDigest.getInstance("SHA-256").digest(originalBytes)
+      val transformedSha = MessageDigest.getInstance("SHA-256").digest(transformedBytes)
+      assertFalse("A resized/recompressed photo must have a different SHA-256", originalSha.contentEquals(transformedSha))
+      val distance = PerceptualHash.hammingDistance(
+        PerceptualHash.fromBitmap(original),
+        PerceptualHash.fromBitmap(transformed)
+      )
+      assertTrue(
+        "A real camera JPEG resized and recompressed at quality 42 should remain within threshold 8; distance=$distance",
+        distance <= 8
+      )
+    } finally {
+      original.recycle()
+      resized.recycle()
+      transformed.recycle()
+    }
+  }
+
+  @Test
+  fun unrelatedRealPhotographsAreNotSuggestedAsSimilar() {
+    val landscape = readPhotoAsset("real-landscape.jpg")
+    val cityStreet = readPhotoAsset("real-city-street.jpg")
+    try {
+      val distance = PerceptualHash.hammingDistance(
+        PerceptualHash.fromBitmap(landscape),
+        PerceptualHash.fromBitmap(cityStreet)
+      )
+      assertTrue(
+        "Distinct real photographs must not be grouped at threshold 8; distance=$distance",
+        distance > 8
+      )
+    } finally {
+      landscape.recycle()
+      cityStreet.recycle()
     }
   }
 
