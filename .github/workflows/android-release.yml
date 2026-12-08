@@ -43,6 +43,9 @@ jobs:
           java-version: "17"
           cache: gradle
 
+      - name: Set up Android SDK command-line tools
+        uses: android-actions/setup-android@v3
+
       - name: Install pinned npm
         run: npm install --global npm@10.8.2
 
@@ -71,7 +74,7 @@ jobs:
         run: npx expo config --type prebuild --json > "$RUNNER_TEMP/photomind-expo-config.json"
 
       - name: Generate Android native project
-        run: npx expo prebuild --platform android --non-interactive
+        run: CI=1 npx expo prebuild --platform android
 
       - name: Install Android emulator system image
         run: |
