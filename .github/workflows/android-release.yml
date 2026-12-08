@@ -1,18 +1,7 @@
 name: Build PhotoMind Android Release APK
 
 on:
-  push:
-    branches:
-      - feature/local-library-scan
-    paths:
-      - "package.json"
-      - "package-lock.json"
-      - "app.json"
-      - "App.tsx"
-      - "src/**"
-      - "modules/**"
-      - "scripts/**"
-      - ".github/workflows/android-release.yml"
+  # Full emulator and APK validation runs only at a completed development stage.
   workflow_dispatch:
 
 permissions:
