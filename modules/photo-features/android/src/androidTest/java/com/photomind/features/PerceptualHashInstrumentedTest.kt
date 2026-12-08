@@ -100,6 +100,46 @@ class PerceptualHashInstrumentedTest {
     }
   }
 
+
+  @Test
+  fun hashIsStableAcrossColorSpaceAndModerateBrightnessChanges() {
+    val original = makeScene(0)
+    val converted = Bitmap.createBitmap(original.width, original.height, Bitmap.Config.RGB_565)
+    val canvas = Canvas(converted)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    paint.color = Color.WHITE
+    paint.alpha = 18
+    canvas.drawBitmap(original, 0f, 0f, null)
+    canvas.drawRect(0f, 0f, converted.width.toFloat(), converted.height.toFloat(), paint)
+    try {
+      val distance = PerceptualHash.hammingDistance(
+        PerceptualHash.fromBitmap(original),
+        PerceptualHash.fromBitmap(converted)
+      )
+      assertTrue(
+        "Moderate color-depth/brightness changes should remain a similarity candidate; distance=$distance",
+        distance <= 8
+      )
+    } finally {
+      original.recycle()
+      converted.recycle()
+    }
+  }
+
+  @Test
+  fun hashingScaledInputDoesNotRecycleCallerOwnedSource() {
+    val bitmap = makeScene(0)
+    try {
+      PerceptualHash.fromBitmap(bitmap)
+      assertTrue("The helper must retain caller ownership for non-32x32 input", !bitmap.isRecycled)
+      // A second call verifies the same source remains readable after temporary
+      // 32x32 scaling and cleanup.
+      assertEquals(PerceptualHash.fromBitmap(bitmap), PerceptualHash.fromBitmap(bitmap))
+    } finally {
+      if (!bitmap.isRecycled) bitmap.recycle()
+    }
+  }
+
   @Test
   fun identicalPixelsHaveZeroDistance() {
     val bitmap = makeScene(0)
