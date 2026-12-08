@@ -16,7 +16,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: photomind-android-release-v3-${{ github.ref }}
+  group: photomind-android-release-v4-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -212,6 +212,69 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: PhotoMind-Android-Release-${{ github.sha }}
+          path: android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 7
+
+
+  # APK production is isolated from emulator startup. A hosted emulator failure
+  # must never prevent an installable test package from being produced.
+  build-test-apk:
+    name: Build and publish installable test APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+    steps:
+      - name: Check out development branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/local-library-scan
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20.19.4"
+          cache: npm
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Generate Android native project
+        run: CI=1 npx expo prebuild --platform android
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools platforms;android-34 build-tools;35.0.0
+
+      - name: Assemble optimized Release APK
+        working-directory: android
+        run: ./gradlew --no-daemon --max-workers=2 --stacktrace assembleRelease
+
+      - name: Verify installable APK and checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="android/app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -n "$APKSIGNER"
+          "$APKSIGNER" verify --verbose --print-certs "$APK"
+          sha256sum "$APK"
+
+      - name: Upload installable test APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: PhotoMind-Android-Test-APK-${{ github.sha }}
           path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 7
