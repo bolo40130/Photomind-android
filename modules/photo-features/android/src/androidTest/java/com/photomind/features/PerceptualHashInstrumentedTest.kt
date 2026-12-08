@@ -5,12 +5,15 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.LinearGradient
+import android.graphics.Shader
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.ByteArrayOutputStream
+import kotlin.random.Random
 
 @RunWith(AndroidJUnit4::class)
 class PerceptualHashInstrumentedTest {
@@ -34,6 +37,110 @@ class PerceptualHashInstrumentedTest {
     if (variant != 0) {
       paint.color = Color.argb(variant.coerceIn(1, 24), 255, 255, 255)
       canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
+    }
+    return bitmap
+  }
+
+  private fun makeLandscapePhoto(): Bitmap {
+    val width = 640
+    val height = 480
+    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    // A richer photographic-style fixture: continuous gradients, overlapping
+    // terrain, reflections, foliage and fine texture rather than flat test bars.
+    paint.shader = LinearGradient(
+      0f, 0f, 0f, 300f,
+      Color.rgb(65, 123, 177), Color.rgb(210, 224, 225),
+      Shader.TileMode.CLAMP
+    )
+    canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
+    paint.shader = null
+
+    paint.color = Color.rgb(255, 226, 158)
+    canvas.drawCircle(505f, 92f, 43f, paint)
+
+    val distant = Path().apply {
+      moveTo(0f, 290f)
+      lineTo(115f, 135f)
+      lineTo(205f, 250f)
+      lineTo(325f, 118f)
+      lineTo(470f, 270f)
+      lineTo(565f, 165f)
+      lineTo(640f, 250f)
+      lineTo(640f, 480f)
+      lineTo(0f, 480f)
+      close()
+    }
+    paint.color = Color.rgb(91, 119, 125)
+    canvas.drawPath(distant, paint)
+
+    val nearer = Path().apply {
+      moveTo(0f, 310f)
+      lineTo(155f, 230f)
+      lineTo(285f, 318f)
+      lineTo(415f, 218f)
+      lineTo(555f, 315f)
+      lineTo(640f, 275f)
+      lineTo(640f, 480f)
+      lineTo(0f, 480f)
+      close()
+    }
+    paint.color = Color.rgb(57, 103, 78)
+    canvas.drawPath(nearer, paint)
+
+    paint.shader = LinearGradient(
+      0f, 300f, 0f, 480f,
+      Color.rgb(79, 143, 151), Color.rgb(28, 79, 93),
+      Shader.TileMode.CLAMP
+    )
+    canvas.drawRect(0f, 300f, 640f, 480f, paint)
+    paint.shader = null
+
+    // Irregular shoreline and a small cluster of trees.
+    paint.color = Color.rgb(35, 83, 58)
+    val shoreline = Path().apply {
+      moveTo(0f, 355f)
+      lineTo(100f, 335f)
+      lineTo(195f, 370f)
+      lineTo(310f, 345f)
+      lineTo(410f, 380f)
+      lineTo(510f, 350f)
+      lineTo(640f, 365f)
+      lineTo(640f, 480f)
+      lineTo(0f, 480f)
+      close()
+    }
+    canvas.drawPath(shoreline, paint)
+    for (tree in 0 until 8) {
+      val x = 35f + tree * 37f
+      val trunk = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.rgb(83, 61, 43)
+        strokeWidth = 7f
+      }
+      canvas.drawLine(x, 355f - (tree % 3) * 13f, x + 2f, 300f - (tree % 3) * 13f, trunk)
+      paint.color = when (tree % 3) {
+        0 -> Color.rgb(39, 93, 57)
+        1 -> Color.rgb(54, 116, 68)
+        else -> Color.rgb(71, 128, 74)
+      }
+      canvas.drawCircle(x, 296f - (tree % 3) * 13f, 22f + (tree % 2) * 5f, paint)
+    }
+
+    // Deterministic fine detail mimics foliage and water texture while keeping
+    // the same underlying photograph stable across test runs.
+    val random = Random(20261208)
+    for (index in 0 until 1500) {
+      val x = random.nextFloat() * width
+      val y = 250f + random.nextFloat() * 230f
+      val alpha = 18 + random.nextInt(45)
+      paint.color = if (index % 2 == 0) {
+        Color.argb(alpha, 225, 222, 177)
+      } else {
+        Color.argb(alpha, 12, 39, 48)
+      }
+      canvas.drawCircle(x, y, 0.6f + random.nextFloat() * 1.7f, paint)
     }
     return bitmap
   }
@@ -82,6 +189,27 @@ class PerceptualHashInstrumentedTest {
       }
     } finally {
       original.recycle()
+    }
+  }
+
+  @Test
+  fun photographicLandscapeRemainsSimilarAfterResizeAndJpegCompression() {
+    val original = makeLandscapePhoto()
+    val resized = Bitmap.createScaledBitmap(original, 384, 288, true)
+    val compressed = jpegRoundTrip(resized, 48)
+    try {
+      val distance = PerceptualHash.hammingDistance(
+        PerceptualHash.fromBitmap(original),
+        PerceptualHash.fromBitmap(compressed)
+      )
+      assertTrue(
+        "A resized, JPEG-compressed landscape photo should remain within the 8-bit threshold; distance=$distance",
+        distance <= 8
+      )
+    } finally {
+      original.recycle()
+      resized.recycle()
+      compressed.recycle()
     }
   }
 
