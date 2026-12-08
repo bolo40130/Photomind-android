@@ -190,10 +190,12 @@ jobs:
           fi
 
       - name: Assemble optimized Release APK
+        if: always()
         working-directory: android
         run: ./gradlew --no-daemon --stacktrace assembleRelease
 
       - name: Verify installable APK signature and calculate checksum
+        if: always()
         shell: bash
         run: |
           APK="android/app/build/outputs/apk/release/app-release.apk"
@@ -205,6 +207,7 @@ jobs:
           echo "APK signature verified for direct Android installation (sideload build)."
 
       - name: Upload Release APK artifact
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: PhotoMind-Android-Release-${{ github.sha }}
@@ -213,6 +216,7 @@ jobs:
           retention-days: 7
 
       - name: Validate APK package, alignment and native architectures
+        if: always()
         shell: bash
         run: |
           set -euo pipefail
