@@ -1,6 +1,26 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Fetch pinned, openly licensed real-camera photographs so the Android Bitmap suite
+# exercises actual JPEG pixels rather than only procedurally drawn test scenes.
+TEST_ASSET_DIR="modules/photo-features/android/src/androidTest/assets"
+mkdir -p "$TEST_ASSET_DIR"
+curl --fail --location --retry 3 --retry-all-errors --connect-timeout 20 --max-time 180 \
+  -A "PhotoMind-Android-Test/1.0" \
+  "https://upload.wikimedia.org/wikipedia/commons/7/75/Lake_Mountain_Landscape.jpg" \
+  -o "$TEST_ASSET_DIR/real-landscape.jpg"
+curl --fail --location --retry 3 --retry-all-errors --connect-timeout 20 --max-time 180 \
+  -A "PhotoMind-Android-Test/1.0" \
+  "https://upload.wikimedia.org/wikipedia/commons/8/85/City_street.jpg" \
+  -o "$TEST_ASSET_DIR/real-city-street.jpg"
+(
+  cd "$TEST_ASSET_DIR"
+  printf '%s  %s\n' \
+    "60eab74e7704db6375f1426fb11421ba29d7603e" "real-landscape.jpg" \
+    "78c5c620c923e1ca682d51852730c558b30b5324" "real-city-street.jpg" \
+    | sha1sum --check --strict
+)
+
 # The emulator runner can occasionally expose an ADB transport as "offline"
 # even after its boot action returns. Recover the transport before Gradle
 # attempts to install the instrumentation APK.
