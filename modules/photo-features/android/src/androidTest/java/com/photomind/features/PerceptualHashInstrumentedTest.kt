@@ -260,7 +260,15 @@ class PerceptualHashInstrumentedTest {
   fun realCameraPhotographWithDifferentSha256RemainsSimilarAfterResizeAndCompression() {
     val originalBytes = readPhotoAssetBytes("real-landscape.jpg")
     val original = readPhotoAsset("real-landscape.jpg")
-    val resized = Bitmap.createScaledBitmap(original, 640, 426, true)
+    // Keep the source aspect ratio intact: both pinned CC0 photo fixtures
+    // are landscape images, but their exact dimensions must not be stretched
+    // into an arbitrary 640x426 frame before the perceptual comparison.
+    val resized = Bitmap.createScaledBitmap(
+      original,
+      (original.width / 2).coerceAtLeast(1),
+      (original.height / 2).coerceAtLeast(1),
+      true
+    )
     val transformedBytes = jpegBytes(resized, 42)
     val transformed = BitmapFactoryCompat.decode(transformedBytes)
     try {
