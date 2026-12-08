@@ -316,18 +316,52 @@ class PerceptualHashInstrumentedTest {
   }
 
   @Test
-  fun unrelatedRealPhotographsAreNotSuggestedAsSimilar() {
+  fun unrelatedRealPhotographsRemainSeparateAcrossResizeAndCompression() {
     val landscape = readPhotoAsset("real-landscape.jpg")
     val cityStreet = readPhotoAsset("real-city-street.jpg")
     try {
-      val distance = PerceptualHash.hammingDistance(
-        PerceptualHash.fromBitmap(landscape),
+      val landscapeHash = PerceptualHash.fromBitmap(landscape)
+      val baselineDistance = PerceptualHash.hammingDistance(
+        landscapeHash,
         PerceptualHash.fromBitmap(cityStreet)
       )
       assertTrue(
-        "Distinct real photographs must not be grouped at threshold 8; distance=$distance",
-        distance > 8
+        "Distinct real photographs must not be grouped at threshold 8; distance=$baselineDistance",
+        baselineDistance > 8
       )
+
+      // Negative controls must survive the same common transformations as the
+      // positive fixture. This guards against a threshold that only works for
+      // the original full-resolution pair.
+      for ((scale, quality) in listOf(
+        0.25f to 35,
+        0.25f to 80,
+        0.50f to 42,
+        0.50f to 90,
+        0.75f to 35,
+        0.75f to 80
+      )) {
+        val resized = Bitmap.createScaledBitmap(
+          cityStreet,
+          (cityStreet.width * scale).toInt().coerceAtLeast(1),
+          (cityStreet.height * scale).toInt().coerceAtLeast(1),
+          true
+        )
+        val compressed = jpegRoundTrip(resized, quality)
+        try {
+          val distance = PerceptualHash.hammingDistance(
+            landscapeHash,
+            PerceptualHash.fromBitmap(compressed)
+          )
+          assertTrue(
+            "Unrelated real photographs must remain separate after scale=$scale, quality=$quality; distance=$distance",
+            distance > 8
+          )
+        } finally {
+          resized.recycle()
+          compressed.recycle()
+        }
+      }
     } finally {
       landscape.recycle()
       cityStreet.recycle()
