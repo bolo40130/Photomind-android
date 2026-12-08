@@ -81,7 +81,7 @@ jobs:
           cores: 2
           ram-size: 2048
           heap-size: 512
-          script: cd android && ./gradlew --no-daemon --stacktrace connectedDebugAndroidTest
+          script: bash scripts/run-android-instrumented-tests.sh
 
       - name: Assemble optimized Release APK
         working-directory: android
