@@ -57,6 +57,11 @@ fi
 
 echo "Android emulator boot completed. Running real Bitmap instrumentation tests."
 cd android
+# Print the generated autolinking projects and verify that the expected Expo
+# module test task exists before executing it. This keeps path failures explicit.
+./gradlew --no-daemon --max-workers=2 projects --console=plain
+./gradlew --no-daemon --max-workers=2 :photomind-photo-features:tasks --all --console=plain \
+  | grep -Fq connectedDebugAndroidTest
 # Run only the native photo module's real Bitmap fixtures. The aggregate
 # connectedDebugAndroidTest task also installs unrelated Expo/app test APKs,
 # increasing emulator load and causing avoidable ADB install failures.
