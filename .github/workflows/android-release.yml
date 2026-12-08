@@ -88,7 +88,9 @@ jobs:
           set -euo pipefail
           SDKMANAGER="$(command -v sdkmanager || true)"
           if [[ -z "$SDKMANAGER" ]]; then
-            SDKMANAGER="$(find "$ANDROID_HOME" -type f -name sdkmanager -print -quit 2>/dev/null || true)"
+            # setup-android may expose sdkmanager through a symlink; find -type f
+            # misses it, so search executable entries without restricting file type.
+            SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -executable -print -quit 2>/dev/null || true)"
           fi
           if [[ -z "$SDKMANAGER" || ! -x "$SDKMANAGER" ]]; then
             echo "::error::Android SDK setup did not provide sdkmanager under $ANDROID_HOME."
