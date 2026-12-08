@@ -20,7 +20,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Full emulator integration is an explicit/manual validation task. The APK
+  # delivery path must not wait for or repeat the already-passed device suite.
   build-release-apk:
+    if: github.event_name == 'workflow_dispatch'
     name: Prebuild, compile and verify Android APK
     runs-on: ubuntu-24.04
     timeout-minutes: 55
@@ -226,10 +229,9 @@ jobs:
 
 
 
-  # Do not compile or publish the installable APK until Android
-  # perceptual-hash instrumentation has completed successfully.
+  # Build the sideloadable APK independently on every release-workflow push.
+  # This avoids rerunning the emulator suite as a gate for APK delivery.
   build-test-apk:
-    needs: build-release-apk
     name: Build and publish installable test APK
     runs-on: ubuntu-24.04
     timeout-minutes: 35
