@@ -108,7 +108,9 @@ jobs:
           mkdir -p "$RUNNER_TEMP/photomind-sdk"
           echo "Using SDK manager: $SDKMANAGER"
           "$SDKMANAGER" --list_installed | tee "$RUNNER_TEMP/photomind-sdk/installed.txt"
-          yes | "$SDKMANAGER" --licenses >/dev/null
+          # sdkmanager exits as soon as the last license is accepted; with
+          # pipefail, yes may report SIGPIPE even though acceptance succeeded.
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
           install_package() {
             local package="$1"
             if ! grep -Fq "$package" "$RUNNER_TEMP/photomind-sdk/installed.txt"; then
