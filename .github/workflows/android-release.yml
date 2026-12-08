@@ -1,7 +1,15 @@
 name: Build PhotoMind Android Release APK
 
 on:
-  # Full emulator and APK validation runs only at a completed development stage.
+  # Run full Android integration only when the native Bitmap fixture suite or
+  # its runner changes; ordinary app edits use the fast checks workflow.
+  push:
+    branches:
+      - feature/local-library-scan
+    paths:
+      - "modules/photo-features/android/src/androidTest/**"
+      - "scripts/run-android-instrumented-tests.sh"
+      - ".github/workflows/android-release.yml"
   workflow_dispatch:
 
 permissions:
