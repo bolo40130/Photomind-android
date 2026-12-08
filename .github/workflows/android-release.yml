@@ -78,6 +78,9 @@ jobs:
 
       - name: Set up Android SDK command-line tools
         uses: android-actions/setup-android@v3
+        with:
+          # The legacy "tools" package no longer exists in Google SDK repos.
+          packages: platform-tools
 
       - name: Install Android emulator system image
         shell: bash
