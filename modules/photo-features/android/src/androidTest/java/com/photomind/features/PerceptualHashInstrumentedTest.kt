@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -157,6 +158,51 @@ class PerceptualHashInstrumentedTest {
       assertEquals(PerceptualHash.fromBitmap(bitmap), PerceptualHash.fromBitmap(bitmap))
     } finally {
       if (!bitmap.isRecycled) bitmap.recycle()
+    }
+  }
+
+  @Test
+  fun unrelatedPhotoLikeCompositionIsNotSuggestedAsSimilar() {
+    val first = makeScene(0)
+    val unrelated = Bitmap.createBitmap(640, 480, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(unrelated)
+    canvas.drawColor(Color.rgb(15, 42, 88))
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    paint.color = Color.rgb(235, 135, 55)
+    canvas.drawRect(0f, 0f, 640f, 150f, paint)
+
+    val landscape = Path().apply {
+      moveTo(0f, 480f)
+      lineTo(0f, 260f)
+      lineTo(180f, 210f)
+      lineTo(320f, 360f)
+      lineTo(450f, 230f)
+      lineTo(640f, 300f)
+      lineTo(640f, 480f)
+      close()
+    }
+    paint.color = Color.rgb(20, 125, 105)
+    canvas.drawPath(landscape, paint)
+    paint.color = Color.rgb(245, 245, 230)
+    canvas.drawRect(30f, 30f, 170f, 210f, paint)
+    paint.color = Color.rgb(230, 50, 80)
+    canvas.drawCircle(520f, 120f, 90f, paint)
+    paint.color = Color.WHITE
+    paint.strokeWidth = 18f
+    canvas.drawLine(0f, 180f, 640f, 400f, paint)
+
+    try {
+      val distance = PerceptualHash.hammingDistance(
+        PerceptualHash.fromBitmap(first),
+        PerceptualHash.fromBitmap(unrelated)
+      )
+      assertTrue(
+        "A visually different composition must not fall within the 8-bit candidate threshold; distance=$distance",
+        distance > 8
+      )
+    } finally {
+      first.recycle()
+      unrelated.recycle()
     }
   }
 
