@@ -205,9 +205,10 @@ jobs:
 
 
 
-  # APK production is isolated from emulator startup. A hosted emulator failure
-  # must never prevent an installable test package from being produced.
+  # Do not compile or publish the installable APK until the Android
+  # perceptual-hash instrumentation suite has completed successfully.
   build-test-apk:
+    needs: build-release-apk
     name: Build and publish installable test APK
     runs-on: ubuntu-24.04
     timeout-minutes: 35
