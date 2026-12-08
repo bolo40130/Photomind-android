@@ -133,17 +133,17 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/photomind-emulator"
-          emulator -avd photomind-ci -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -no-snapshot-save -wipe-data -accel off -memory 4096 -cores 4 -no-metrics > "$RUNNER_TEMP/photomind-emulator/emulator.log" 2>&1 &
+          emulator -avd photomind-ci -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -no-snapshot-save -wipe-data -accel off -memory 2048 -cores 2 -no-metrics > "$RUNNER_TEMP/photomind-emulator/emulator.log" 2>&1 &
           echo $! > "$RUNNER_TEMP/photomind-emulator/pid"
           adb start-server
           serial="emulator-5554"
           booted=""
           for attempt in $(seq 1 120); do
-            state="$(adb devices | awk -v serial="$serial" '$1 == serial { print $2 }')"
+            state="$(timeout 10s adb devices | awk -v serial="$serial" '$1 == serial { print $2 }' || true)"
             if [[ "$state" == "offline" ]]; then
               adb reconnect offline >/dev/null 2>&1 || true
             elif [[ "$state" == "device" ]]; then
-              booted="$(adb -s "$serial" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+              booted="$(timeout 15s adb -s "$serial" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
               if [[ "$booted" == "1" ]]; then break; fi
             fi
             if ! kill -0 "$(cat "$RUNNER_TEMP/photomind-emulator/pid")" 2>/dev/null; then
@@ -174,14 +174,19 @@ jobs:
         if: always()
         shell: bash
         run: |
-          adb devices -l || true
-          adb -s emulator-5554 logcat -d -t 2000 > "$RUNNER_TEMP/photomind-emulator/final-logcat.txt" 2>&1 || true
+          timeout 20s adb devices -l || true
+          timeout 30s adb -s emulator-5554 logcat -d -t 2000 > "$RUNNER_TEMP/photomind-emulator/final-logcat.txt" 2>&1 || true
           tail -n 250 "$RUNNER_TEMP/photomind-emulator/emulator.log" 2>/dev/null || true
           if [[ -f "$RUNNER_TEMP/photomind-emulator/final-logcat.txt" ]]; then
             grep -Ei 'FATAL EXCEPTION|AndroidRuntime|INSTALL_FAILED|PackageManager|avc: denied' "$RUNNER_TEMP/photomind-emulator/final-logcat.txt" | tail -n 100 || true
           fi
           if [[ -f "$RUNNER_TEMP/photomind-emulator/pid" ]]; then
             kill "$(cat "$RUNNER_TEMP/photomind-emulator/pid")" 2>/dev/null || true
+            for attempt in $(seq 1 10); do
+              kill -0 "$(cat "$RUNNER_TEMP/photomind-emulator/pid")" 2>/dev/null || break
+              sleep 1
+            done
+            kill -9 "$(cat "$RUNNER_TEMP/photomind-emulator/pid")" 2>/dev/null || true
           fi
 
       - name: Assemble optimized Release APK
