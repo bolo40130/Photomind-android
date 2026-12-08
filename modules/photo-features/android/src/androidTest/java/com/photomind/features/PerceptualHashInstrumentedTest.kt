@@ -257,36 +257,57 @@ class PerceptualHashInstrumentedTest {
   }
 
   @Test
-  fun realCameraPhotographWithDifferentSha256RemainsSimilarAfterResizeAndCompression() {
+  fun realCameraPhotographWithDifferentSha256RemainsSimilarAcrossResizeAndCompressionLevels() {
     val originalBytes = readPhotoAssetBytes("real-landscape.jpg")
     val original = readPhotoAsset("real-landscape.jpg")
-    // Keep the source aspect ratio intact: both pinned CC0 photo fixtures
-    // are landscape images, but their exact dimensions must not be stretched
-    // into an arbitrary 640x426 frame before the perceptual comparison.
-    val resized = Bitmap.createScaledBitmap(
-      original,
-      (original.width / 2).coerceAtLeast(1),
-      (original.height / 2).coerceAtLeast(1),
-      true
-    )
-    val transformedBytes = jpegBytes(resized, 42)
-    val transformed = BitmapFactoryCompat.decode(transformedBytes)
     try {
+      val originalHash = PerceptualHash.fromBitmap(original)
       val originalSha = MessageDigest.getInstance("SHA-256").digest(originalBytes)
-      val transformedSha = MessageDigest.getInstance("SHA-256").digest(transformedBytes)
-      assertFalse("A resized/recompressed photo must have a different SHA-256", originalSha.contentEquals(transformedSha))
-      val distance = PerceptualHash.hammingDistance(
-        PerceptualHash.fromBitmap(original),
-        PerceptualHash.fromBitmap(transformed)
+
+      // Exercise multiple realistic gallery transformations while preserving
+      // the source aspect ratio. This catches thresholds that only work for
+      // one hand-picked JPEG quality or one resize factor.
+      val variants = listOf(
+        0.25f to 35,
+        0.25f to 80,
+        0.50f to 42,
+        0.50f to 90,
+        0.75f to 35,
+        0.75f to 80
       )
-      assertTrue(
-        "A real camera JPEG resized and recompressed at quality 42 should remain within threshold 8; distance=$distance",
-        distance <= 8
-      )
+      for ((scale, quality) in variants) {
+        val resized = Bitmap.createScaledBitmap(
+          original,
+          (original.width * scale).toInt().coerceAtLeast(1),
+          (original.height * scale).toInt().coerceAtLeast(1),
+          true
+        )
+        try {
+          val transformedBytes = jpegBytes(resized, quality)
+          val transformedSha = MessageDigest.getInstance("SHA-256").digest(transformedBytes)
+          assertFalse(
+            "A resized/recompressed photo at scale=$scale quality=$quality must have a different SHA-256",
+            originalSha.contentEquals(transformedSha)
+          )
+          val transformed = BitmapFactoryCompat.decode(transformedBytes)
+          try {
+            val distance = PerceptualHash.hammingDistance(
+              originalHash,
+              PerceptualHash.fromBitmap(transformed)
+            )
+            assertTrue(
+              "A real camera JPEG at scale=$scale quality=$quality should remain within threshold 8; distance=$distance",
+              distance <= 8
+            )
+          } finally {
+            transformed.recycle()
+          }
+        } finally {
+          resized.recycle()
+        }
+      }
     } finally {
       original.recycle()
-      resized.recycle()
-      transformed.recycle()
     }
   }
 
