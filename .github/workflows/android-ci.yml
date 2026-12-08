@@ -42,3 +42,5 @@ jobs:
       - run: npm run test:photo-size
       - run: npm run test:media-runtime
       - run: npm run test:signing
+      - name: Validate Android emulator recovery script syntax
+        run: bash -n scripts/run-android-instrumented-tests.sh
