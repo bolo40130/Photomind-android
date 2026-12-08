@@ -57,4 +57,7 @@ fi
 
 echo "Android emulator boot completed. Running real Bitmap instrumentation tests."
 cd android
-./gradlew --no-daemon --stacktrace connectedDebugAndroidTest
+# Run only the native photo module's real Bitmap fixtures. The aggregate
+# connectedDebugAndroidTest task also installs unrelated Expo/app test APKs,
+# increasing emulator load and causing avoidable ADB install failures.
+./gradlew --no-daemon --max-workers=2 --stacktrace :photomind-photo-features:connectedDebugAndroidTest
