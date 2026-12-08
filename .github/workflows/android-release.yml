@@ -106,6 +106,11 @@ jobs:
           } >> "$GITHUB_PATH"
           export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$SDK_BIN:$PATH"
           mkdir -p "$RUNNER_TEMP/photomind-sdk"
+          # Ubuntu 24.04 may let avdmanager and emulator resolve different
+          # default AVD directories. Pin both tools to the same explicit path.
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
           echo "Using SDK manager: $SDKMANAGER"
           "$SDKMANAGER" --list_installed | tee "$RUNNER_TEMP/photomind-sdk/installed.txt"
           # sdkmanager exits as soon as the last license is accepted; with
@@ -124,6 +129,14 @@ jobs:
           install_package "emulator"
           install_package "system-images;android-34;google_apis;x86_64"
           echo "no" | "$AVDMANAGER" create avd --force --name photomind-ci --device pixel_2 --package "system-images;android-34;google_apis;x86_64"
+          echo "Created AVDs:"
+          "$ANDROID_HOME/emulator/emulator" -list-avds
+          if ! "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fxq "photomind-ci"; then
+            echo "::error::AVD photomind-ci was not created in ANDROID_AVD_HOME=$ANDROID_AVD_HOME"
+            find "$HOME/.android" -maxdepth 4 -type f -name "*.ini" -print 2>/dev/null || true
+            find "$HOME/.config" -maxdepth 5 -type f -name "*.ini" -print 2>/dev/null || true
+            exit 1
+          fi
 
       - name: Start Android emulator and wait for Android boot
         shell: bash
@@ -240,8 +253,9 @@ jobs:
             echo "Gradle Release build attempt $attempt/3"
             if ./gradlew --no-daemon --max-workers=2 --stacktrace assembleRelease; then
               exit 0
+            else
+              status=$?
             fi
-            status=$?
             if [[ "$attempt" -lt 3 ]]; then
               echo "Gradle failed (exit $status); waiting 45 seconds before retry."
               sleep 45
@@ -270,7 +284,6 @@ jobs:
           retention-days: 7
 
       - name: Validate APK package, alignment and native architectures
-        if: always()
         shell: bash
         run: |
           set -euo pipefail
