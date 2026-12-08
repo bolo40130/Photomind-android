@@ -46,21 +46,41 @@ class PerceptualHashInstrumentedTest {
   }
 
   @Test
-  fun originalAndResizedCompressedCopyAreSuggestedAsSimilar() {
+  fun resizedCompressedCopiesAcrossQualitiesAreSuggestedAsSimilar() {
     val original = makeScene(0)
-    val resized = Bitmap.createScaledBitmap(original, 320, 240, true)
-    val compressed = jpegRoundTrip(resized, 58)
     try {
       val originalHash = PerceptualHash.fromBitmap(original)
-      val transformedHash = PerceptualHash.fromBitmap(compressed)
-      val distance = PerceptualHash.hammingDistance(originalHash, transformedHash)
       assertEquals(16, originalHash.length)
-      assertEquals(16, transformedHash.length)
-      assertTrue("Expected resized/compressed copy to be within the 8-bit candidate threshold; distance=$distance", distance <= 8)
+
+      // Exercise more than one common gallery transformation. Every candidate
+      // still travels through Android Bitmap scaling and JPEG encode/decode.
+      val variants = listOf(
+        Triple(320, 240, 35),
+        Triple(320, 240, 58),
+        Triple(320, 240, 80),
+        Triple(160, 120, 35),
+        Triple(160, 120, 58),
+        Triple(160, 120, 80)
+      )
+      for ((width, height, quality) in variants) {
+        val resized = Bitmap.createScaledBitmap(original, width, height, true)
+        val compressed = jpegRoundTrip(resized, quality)
+        try {
+          val transformedHash = PerceptualHash.fromBitmap(compressed)
+          val distance = PerceptualHash.hammingDistance(originalHash, transformedHash)
+          assertEquals(16, transformedHash.length)
+          assertTrue(
+            "Expected " + width + "x" + height + " JPEG quality " + quality +
+              " to remain within the 8-bit candidate threshold; distance=" + distance,
+            distance <= 8
+          )
+        } finally {
+          resized.recycle()
+          compressed.recycle()
+        }
+      }
     } finally {
       original.recycle()
-      resized.recycle()
-      compressed.recycle()
     }
   }
 
