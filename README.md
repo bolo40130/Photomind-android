@@ -1,50 +1,32 @@
 # PhotoMind Android
 
-PhotoMind is an Android-first, fully on-device photo organizer focused on finding exact duplicates and visually similar photos while keeping deletion under the user's control.
+PhotoMind is a private, Android-first app for organizing duplicate photos and videos locally, with an optional manual visual-similarity tool for photos.
 
-## Product principles
-- **Offline-first:** scan and analyze media locally; no photo uploads or cloud dependency.
-- **Review before removal:** never delete automatically. Users inspect groups and choose what to remove.
-- **Safe deletion:** request Android media permissions correctly, show a second confirmation, and use Android's recoverable trash flow where supported.
-- **Performance-aware:** scan incrementally, process thumbnails where possible, and respect battery, memory, and device temperature.
-- **Expandable:** start with exact duplicates, similarity and burst grouping (B scope); add blur, screenshot and quality analysis (C scope) later.
+## Release target: v1.0.0
+- Exact duplicate photos: metadata prefilter + local SHA-256 confirmation.
+- Visual similarity photos: optional manual pHash analysis for resized, recompressed, or slightly changed images; suggestions only, never automatic deletion.
+- Exact duplicate videos: file-size prefilter + local SHA-256 confirmation.
+- Preview and manual review of results.
+- Android system trash with app confirmation and system confirmation.
+- Chinese-first, straightforward gallery-style UI.
+- Offline operation; no media uploads and no automatic deletion.
 
-## Current implementation
-- Expo SDK 54 / React Native 0.81 / TypeScript app scaffold.
-- Chinese-first home, duplicate, similar-photo and settings screens.
-- Shared design tokens and gallery-inspired visual system.
-- Clear prototype/empty states; demo placeholders are not represented as real scan results.
-
-## Planned v1 capabilities
-1. Android photo-library permission and media indexing, including partial access handling.
-2. Exact duplicate detection: metadata prefilter followed by a strong content hash.
-3. Similar-photo and burst grouping using lightweight perceptual hashes / image features.
-4. Browse by date, type and file size.
-5. Side-by-side comparison and group-level review.
-6. User-selected, confirmed, recoverable deletion.
-7. Scan progress, pause/resume, incremental rescans and storage estimates.
+## Deliberately not in v1.0
+- AI photo understanding, automatic best-shot selection, and quality scoring.
+- Compressed/transcoded video similarity or matching video segments.
+- Cloud backup, accounts, and social features.
 
 ## Stack
 - React Native + Expo SDK 54 + TypeScript.
-- expo-media-library for initial media access integration.
-- expo-sqlite for the local index and scan state.
-- expo-image for efficient thumbnail rendering.
-- Native Android code may be added for content hashing, optimized image signatures and Android recoverable deletion if Expo APIs do not cover the required behavior.
+- expo-media-library for permission-aware media enumeration.
+- expo-sqlite for separate local photo/video indexes.
+- Android Kotlin Expo Module for bounded streaming SHA-256, perceptual hashes, and recoverable system trash requests.
 
-## Run locally
-1. Run `npm install`.
-2. Run `npx expo install --check`.
-3. Run `npx expo start`.
+## Development
 
-For native Android development, run `npx expo prebuild --platform android` followed by `npx expo run:android`. An Android SDK / Java toolchain is required for a local APK build. No installable APK has been produced yet.
+The final Android release APK build entrypoint is `npm run android:release`. It runs Expo prebuild for Android and then Gradle `assembleRelease`; this command is reserved for the formal APK build stage and must not be run during source integration. The repository declares npm 10.8.2 and Node.js >=20.19.4 as the release toolchain. The `lucide-react-native` dependency is pinned to an exact version. A package-manager lockfile is still required before the release can be considered reproducible; do not substitute a guessed or hand-written lockfile. Generate and commit the npm lockfile during the formal dependency-freeze step before building.
+- Main product specification: [docs/PRODUCT_SPEC.md](docs/PRODUCT_SPEC.md)
+- Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+- Android trash design: [docs/ANDROID_MEDIA_TRASH.md](docs/ANDROID_MEDIA_TRASH.md)
 
-## Privacy and safety
-- Photos are processed on-device only.
-- Similarity is not proof that two photos are interchangeable.
-- No automatic deletion. Every removal must be selected by the user and confirmed.
-- The app must clearly explain permission denial, partial access and unsupported deletion behavior.
-
-## Development documents
-- [Product specification](docs/PRODUCT_SPEC.md)
-- [Architecture](docs/ARCHITECTURE.md)
-- [UI design system](docs/UI_DESIGN.md)
+The release identity is frozen at version 1.0.0 (Android versionCode 1), package `com.photomind.gallery`. The adaptive icon currently uses the neutral Expo-generated fallback; custom artwork is deferred and is not a functional release blocker. Automated workflow checks, APK builds, and runtime validation remain deferred until the dedicated build and acceptance stages. Do not trigger GitHub Actions during intermediate development.

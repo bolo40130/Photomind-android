@@ -1,45 +1,56 @@
-# PhotoMind — Initial Architecture
+# PhotoMind — Architecture
 
-## Proposed layers
+## Product boundary
+v1.0 is a local duplicate organizer for photos and videos, with an optional manually invoked visual-similarity workflow for photos. Keep similarity out of startup and default exact-duplicate scans.
 
-- **Presentation:** React Native screens, navigation, reusable components, Chinese-first strings.
-- **Media access:** Android media-library adapter; permission and deletion behavior isolated behind an interface.
-- **Indexing:** incremental scan coordinator; persist media IDs, dimensions, timestamps, size, and derived hashes.
-- **Detection:** exact-content hashing first; perceptual similarity as a separate confidence-scored pass.
-- **Review:** groups and candidate decisions; user actions are explicit and auditable in local state.
-- **Storage:** local database for scan index and preferences; never store copies of user photos.
+## Layers
+- **Presentation:** React Native screens for Home, Duplicate Photos, Similar Photos, Duplicate Videos, and Settings.
+- **Media access:** Expo MediaLibrary for permission-aware, paginated enumeration of photos and videos.
+- **Indexing:** separate SQLite tables and scan state for photos and videos; perceptual hashes remain photo-only.
+- **Detection:** metadata prefilter, then native streaming SHA-256 for exact duplicates; native pHash for optional visual similarity.
+- **Review:** exact duplicate groups and visual-similarity suggestions are distinct review flows. Only confirmed exact duplicate groups may enter the exact-duplicate deletion flow.
+- **Storage:** local SQLite metadata and hashes; never copy media files into the database.
+- **Schema compatibility:** initialize the local database with explicit column migrations for both media tables and their hash-failure queues; deduplicate legacy retry rows before enforcing unique `(scan_id, asset_id)` indexes; create query indexes only after the required columns exist, then record schema generation 2 with SQLite `user_version`. If opening or migrating the database fails, discard the rejected initialization promise so a later database call can retry rather than inheriting a permanently cached failure.
 
-## Detection pipeline
+## Scan pipelines
 
-1. Enumerate accessible image assets and metadata.
-2. Exclude unsupported / unavailable assets and report partial access.
-3. Group candidates by file size and useful metadata.
-4. Compute content hashes for exact duplicate confirmation.
-5. Generate lightweight perceptual signatures from thumbnails.
-6. Build similarity groups with conservative thresholds.
-7. Present groups for human review; do not infer deletion consent.
+### Exact duplicate photos
+1. Enumerate accessible photo assets in bounded pages.
+2. Persist metadata and reuse hashes for unchanged assets.
+3. Bucket by file size and dimensions to avoid hashing unrelated files.
+4. Stream SHA-256 locally for each eligible candidate.
+5. Display groups only when at least two assets have matching digests.
 
-## Performance constraints
+### Optional visual similarity photos
+1. Start only from an explicit user action.
+2. Reuse existing pHash values for unchanged assets; compute missing hashes locally.
+3. Group images by perceptual distance and show results as suggestions.
+4. Provide preview and side-by-side comparison.
+5. Never infer byte equality from pHash and never pass pHash groups into the confirmed exact-duplicate trash workflow.
 
-- Use thumbnails or downscaled buffers for similarity work.
-- Process in bounded batches.
-- Yield to UI and support cancellation.
-- Avoid decoding full-resolution images for every asset.
-- Persist progress and hashes to avoid rescanning unchanged media.
-- Consider charging / thermal state for long scans.
+### Exact duplicate videos
+1. Enumerate accessible video assets in bounded pages.
+2. Persist duration, dimensions, file size, URI, and modification metadata in a separate video table.
+3. Bucket by file size before hashing.
+4. Stream SHA-256 locally; never read an entire video into JS memory.
+5. Display groups only when at least two assets have matching digests.
 
-## Technical validation gates
+## Safety
+- Candidate metadata matches are not confirmed duplicates.
+- Visual similarity is a hint, not proof; do not auto-select or auto-delete similar images.
+- No automatic deletion and no deletion from unverified candidate groups.
+- Use Android recoverable trash requests for explicitly selected exact duplicates, with a second system confirmation.
+- Do not silently fall back to permanent deletion.
+- Photos and videos need explicit media-type-aware trash handling to prevent cross-type ID mistakes.
 
-Before choosing Expo managed or prebuild/bare:
-- Verify Android media permission behavior across supported Android versions.
-- Verify access to stable media identifiers and content URIs.
-- Verify recoverable deletion / trash support and user-consent flow.
-- Benchmark hashing and perceptual comparison on a large library.
-- Confirm required native modules and EAS APK build configuration.
+## Performance and recovery
+- Paginate MediaLibrary enumeration.
+- Stream file hashing with bounded native buffers.
+- Persist completed hashes and scan checkpoints.
+- Reuse hashes only when modification metadata and size are unchanged.
+- Keep the last completed index until a new full scan has completed successfully.
+- Cancellation and process death must not mark partial scans as complete.
+- Visual analysis must not add startup work or extend the default exact-duplicate scan.
 
-## Key risks
-
-- Android scoped-storage and partial-photo-access differences.
-- Similarity false positives.
-- OEM-specific gallery and deletion behavior.
-- Long scans affecting battery and thermal performance.
+## Deferred
+AI photo classification, automatic best-shot selection, compressed/transcoded video similarity, and video segment matching are not v1.0 dependencies.

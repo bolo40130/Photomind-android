@@ -1,0 +1,73 @@
+name: Prepare Android dependencies
+
+on:
+  push:
+    branches:
+      - feature/local-library-scan
+    paths:
+      - "package.json"
+      - "package-lock.json"
+      - "App.tsx"
+      - "src/**"
+      - "modules/**"
+      - ".github/workflows/prepare-dependencies.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: photomind-dependencies-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  generate-lockfile:
+    name: Generate and verify npm lockfile
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out development branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/local-library-scan
+          persist-credentials: true
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20.19.4"
+
+      - name: Install pinned npm
+        run: npm install --global npm@10.8.2
+
+      - name: Inspect resolved Lucide peer requirements
+        run: npm view lucide-react-native@0.577.0 peerDependencies --json
+
+      - name: Generate package-lock.json from package.json
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+
+      - name: Verify clean dependency installation
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Run TypeScript static checks
+        run: npm run typecheck
+
+      - name: Validate Expo prebuild configuration
+        run: npx expo config --type prebuild --json > /tmp/photomind-expo-config.json
+
+      - name: Commit generated lockfile
+        run: |
+          if [ ! -f package-lock.json ]; then
+            echo "ERROR: npm did not generate package-lock.json."
+            exit 1
+          fi
+          git add package-lock.json
+          if git diff --cached --quiet -- package-lock.json; then
+            echo "package-lock.json is already committed and current."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Generate npm lockfile in CI"
+          git fetch origin feature/local-library-scan
+          git rebase origin/feature/local-library-scan
+          git push origin HEAD:feature/local-library-scan

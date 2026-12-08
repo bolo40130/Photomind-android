@@ -1,44 +1,67 @@
 # PhotoMind — Product Specification
 
 ## Goal
-A private Android photo organizer that scans the device photo library locally, groups exact duplicates and visually similar images, and lets the user decide what to delete.
+A private Android media organizer for finding exact duplicate photos and videos, plus optionally finding visually similar photos that may differ slightly despite looking nearly identical.
 
-## In scope for v1 (B)
-- Request only the Android photo/media permissions required by the OS version.
-- Read media metadata and thumbnails locally.
-- Detect exact duplicates. Use size and metadata as a prefilter, then a strong content hash to confirm equality.
-- Detect visually similar images with a tunable perceptual-hash / lightweight-feature pipeline.
-- Group burst-like sequences using capture timestamps and visual similarity.
-- Categorize results by date, media type, and file size.
-- Display duplicate/similarity groups with previews and side-by-side comparison.
-- Allow manual selection, clear selection counts, and a second confirmation before deletion.
-- Prefer Android's recoverable deletion/trash APIs where supported; handle permission/OS limitations transparently.
-- Show scan progress, pause/resume where practical, and estimated storage savings.
+## Frozen v1.0 scope
 
-## Later scope (C)
-- Blur / sharpness scoring.
-- Screenshot classification.
-- Low-resolution and exposure-quality signals.
-- Optional review suggestions, always separated from duplicate certainty and never auto-deleting.
+### Photos — exact duplicates
+- Read accessible photo metadata and thumbnails locally.
+- Find exact duplicates using a cheap file-size/dimensions prefilter followed by local SHA-256 content hashing.
+- Show confirmed duplicate groups with previews, file details, and manual selection.
+- Allow user-confirmed Android system trash for selected confirmed duplicates only.
+- Keep unreadable or unverified candidates clearly separate; never label them as duplicates or allow them to be deleted from the candidate list.
 
-## Non-goals
-- No cloud upload or server-side image analysis.
-- No automatic deletion.
-- No account requirement.
-- No claim that perceptually similar photos are identical.
+### Photos — visual similarity (manual, secondary workflow)
+- Retain perceptual-hash (pHash) based visual similarity detection in v1.0.
+- Detect likely visual matches such as recompressed/resized copies, screenshots with small changes, and lightly edited images where byte-level SHA-256 differs.
+- Run only when the user explicitly starts visual analysis; do not run during app startup or the default exact-duplicate scan.
+- Show visual matches as suggestions with side-by-side comparison and image preview.
+- Similarity is not proof of duplication. Never auto-select, auto-delete, or describe a visual-similarity group as confirmed duplicates.
+- Keep visual analysis separate from exact-duplicate detection and provide clear progress/cancellation.
 
-## UX principles
-- Chinese-first interface, with clear terminology and optional English localization.
-- Calm, modern gallery-inspired visual design with professional scan and storage dashboards.
-- Separate categories for exact duplicates, similar photos, and burst groups.
-- Show why items were grouped and distinguish confirmed duplicates from similarity suggestions.
-- Keep original files untouched until the user confirms an OS-supported deletion action.
+### Videos
+- Read accessible video metadata and thumbnails locally.
+- Find exact duplicate videos using file size as a prefilter followed by local SHA-256 content hashing.
+- Show confirmed duplicate groups with thumbnail, filename, duration, resolution, and file size.
+- Allow user-confirmed Android system trash for selected confirmed duplicate videos only.
+- Keep the video index and scan flow separate from photos so large videos do not interfere with photo browsing.
+
+### Shared requirements
+- Chinese-first, clear and restrained gallery-style UI.
+- Scan progress, cancellation, incremental reuse of unchanged hashes, and recoverable scan state.
+- Local SQLite index; no photo or video uploads and no cloud dependency.
+- No automatic deletion. Every removal requires user selection, app confirmation, and Android system confirmation.
+- Handle denied/limited permissions, unreadable files, unavailable system trash, and interrupted scans without corrupting the last completed index.
+
+## Explicitly out of scope for v1.0
+- AI photo understanding, automatic best-shot selection, blur/quality scoring, or semantic photo classification.
+- Complex burst detection as a separate feature.
+- Compressed/transcoded video similarity, edited video copies, and matching video segments.
+- Cloud backup, accounts, social features, and automatic cleanup.
+
+## Implementation guidance
+- Exact duplicate detection is the primary workflow for both media types.
+- Metadata is only a prefilter. A matching SHA-256 digest is required before a group is confirmed.
+- Visual similarity is an optional manual workflow and must never feed the exact-duplicate deletion flow.
+- Photos and videos use distinct database tables, scan IDs, and UI sections.
+- Hashing must stream content in bounded buffers; never load full-resolution photos or whole videos into JavaScript memory.
+- Keep visual analysis out of startup and default scan paths.
 
 ## Acceptance criteria
-1. The app can scan a real Android photo library after permission is granted.
-2. Exact duplicate groups are reproducible and do not rely on filename alone.
-3. Similarity groups are reviewable and adjustable; false positives can be rejected.
-4. No media is removed without explicit user selection and confirmation.
-5. The app works offline after installation.
-6. Scanning is incremental and does not require loading all full-resolution images into memory.
-7. Permission denial, partial photo access, unsupported deletion, and low-storage conditions have clear UI states.
+1. The app scans real accessible photos and videos on Android.
+2. Exact duplicate groups are confirmed by SHA-256, not filenames or metadata alone.
+3. Manual visual analysis can surface visually close photos even when SHA-256 differs.
+4. Visual-similarity groups are clearly labeled as suggestions and cannot be auto-deleted.
+5. Users can preview and manually select confirmed exact duplicates; unverified files cannot enter the deletion flow.
+6. Android's recoverable system trash is used where supported; no permanent-delete fallback.
+7. The app works offline after installation and sends no media to a server.
+8. Large libraries and large video files are processed incrementally with bounded memory.
+9. Permission denial, partial access, cancellation, unreadable media, and unsupported trash have clear UI states.
+10. Final APK is built and verified only at the agreed final integration stage.
+
+## UX principles
+- Keep the main experience focused: Scan, Duplicate Photos, Similar Photos, Duplicate Videos, Settings.
+- Put confirmed exact duplicates first; visual similarity remains a separate, explicitly started tool.
+- Show a short reason for each grouping: “SHA-256 内容一致” or “视觉相似建议（非重复结论）”.
+- Preserve original media until the user completes both confirmation steps.

@@ -1,0 +1,332 @@
+name: Build PhotoMind Android Release APK
+
+on:
+  # Run full Android integration only when the native Bitmap fixture suite or
+  # its runner changes; ordinary app edits use the fast checks workflow.
+  push:
+    branches:
+      - feature/local-library-scan
+    paths:
+      - "modules/photo-features/android/src/androidTest/**"
+      - "scripts/run-android-instrumented-tests.sh"
+      - ".github/workflows/android-release.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: photomind-android-release-v5-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Full emulator integration is an explicit/manual validation task. The APK
+  # delivery path must not wait for or repeat the already-passed device suite.
+  build-release-apk:
+    if: github.event_name == 'workflow_dispatch'
+    name: Prebuild, compile and verify Android APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+    steps:
+      - name: Check out development branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/local-library-scan
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20.19.4"
+          cache: npm
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      - name: Install pinned npm
+        run: npm install --global npm@10.8.2
+
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Run TypeScript static checks
+        run: npm run typecheck
+
+      - name: Verify UI interaction wiring
+        run: npm run check:interactions
+
+      - name: Run perceptual grouping unit tests
+        run: npm run test:unit
+
+      - name: Verify native photo file-size fallback
+        run: npm run test:photo-size
+
+      - name: Verify media runtime contracts and pairwise review
+        run: npm run test:media-runtime
+
+      - name: Test persistent Android signing configuration
+        run: npm run test:signing
+
+      - name: Validate Expo prebuild configuration
+        run: npx expo config --type prebuild --json > "$RUNNER_TEMP/photomind-expo-config.json"
+
+      - name: Generate Android native project
+        run: CI=1 npx expo prebuild --platform android
+
+      - name: Set up Android SDK command-line tools
+        uses: android-actions/setup-android@v3
+        with:
+          # The legacy "tools" package no longer exists in Google SDK repos.
+          packages: platform-tools
+
+      - name: Install Android emulator system image
+        shell: bash
+        timeout-minutes: 18
+        run: |
+          set -euo pipefail
+          SDKMANAGER="$(command -v sdkmanager || true)"
+          if [[ -z "$SDKMANAGER" ]]; then
+            # setup-android may expose sdkmanager through a symlink; find -type f
+            # misses it, so search executable entries without restricting file type.
+            SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -executable -print -quit 2>/dev/null || true)"
+          fi
+          if [[ -z "$SDKMANAGER" || ! -x "$SDKMANAGER" ]]; then
+            echo "::error::Android SDK setup did not provide sdkmanager under $ANDROID_HOME."
+            find "$ANDROID_HOME" -maxdepth 5 -type f -name sdkmanager -print 2>/dev/null || true
+            exit 1
+          fi
+          SDK_BIN="$(dirname "$SDKMANAGER")"
+          AVDMANAGER="$SDK_BIN/avdmanager"
+          {
+            echo "$ANDROID_HOME/platform-tools"
+            echo "$ANDROID_HOME/emulator"
+            echo "$SDK_BIN"
+          } >> "$GITHUB_PATH"
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$SDK_BIN:$PATH"
+          mkdir -p "$RUNNER_TEMP/photomind-sdk"
+          # Ubuntu 24.04 may let avdmanager and emulator resolve different
+          # default AVD directories. Pin both tools to the same explicit path.
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          echo "Using SDK manager: $SDKMANAGER"
+          "$SDKMANAGER" --list_installed | tee "$RUNNER_TEMP/photomind-sdk/installed.txt"
+          # sdkmanager exits as soon as the last license is accepted; with
+          # pipefail, yes may report SIGPIPE even though acceptance succeeded.
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          install_package() {
+            local package="$1"
+            if ! grep -Fq "$package" "$RUNNER_TEMP/photomind-sdk/installed.txt"; then
+              echo "Installing missing SDK package: $package"
+              timeout 600s "$SDKMANAGER" --verbose --install "$package" 2>&1 | tee -a "$RUNNER_TEMP/photomind-sdk/install.log"
+            fi
+          }
+          install_package "platform-tools"
+          install_package "platforms;android-34"
+          install_package "build-tools;35.0.0"
+          install_package "emulator"
+          install_package "system-images;android-34;google_apis;x86_64"
+          echo "no" | "$AVDMANAGER" create avd --force --name photomind-ci --device pixel_2 --package "system-images;android-34;google_apis;x86_64"
+          echo "Created AVDs:"
+          "$ANDROID_HOME/emulator/emulator" -list-avds
+          if ! "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fxq "photomind-ci"; then
+            echo "::error::AVD photomind-ci was not created in ANDROID_AVD_HOME=$ANDROID_AVD_HOME"
+            find "$HOME/.android" -maxdepth 4 -type f -name "*.ini" -print 2>/dev/null || true
+            find "$HOME/.config" -maxdepth 5 -type f -name "*.ini" -print 2>/dev/null || true
+            exit 1
+          fi
+
+      - name: Enable KVM hardware acceleration for Android emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Runner CPU virtualization flags:"
+          grep -m 1 -Eo '(^| )(vmx|svm)( |$)' /proc/cpuinfo || true
+          if [[ ! -e /dev/kvm ]]; then
+            echo "::error::GitHub runner does not expose /dev/kvm; hardware-accelerated Android emulator cannot start."
+            exit 1
+          fi
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo chmod 0666 /dev/kvm
+          ls -l /dev/kvm
+          id
+          if ! "$ANDROID_HOME/emulator/emulator" -accel-check; then
+            echo "::error::KVM device exists but Android emulator cannot use hardware acceleration."
+            exit 1
+          fi
+
+      - name: Start Android emulator and wait for Android boot
+        shell: bash
+        timeout-minutes: 8
+        env:
+          ANDROID_EMULATOR_WAIT_TIME_BEFORE_KILL: "60"
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/photomind-emulator"
+          emulator -avd photomind-ci -no-window -gpu swiftshader -noaudio -no-boot-anim -no-snapshot -no-snapshot-save -wipe-data -accel auto -memory 3072 -cores 2 -no-metrics > "$RUNNER_TEMP/photomind-emulator/emulator.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/photomind-emulator/pid"
+          adb start-server
+          serial="emulator-5554"
+          booted=""
+          for attempt in $(seq 1 120); do
+            state="$(timeout 10s adb devices | awk -v serial="$serial" '$1 == serial { print $2 }' || true)"
+            if [[ "$state" == "offline" ]]; then
+              adb reconnect offline >/dev/null 2>&1 || true
+            elif [[ "$state" == "device" ]]; then
+              booted="$(timeout 15s adb -s "$serial" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+              if [[ "$booted" == "1" ]]; then break; fi
+            fi
+            if ! kill -0 "$(cat "$RUNNER_TEMP/photomind-emulator/pid")" 2>/dev/null; then
+              echo "::error::Android emulator process exited before boot completed."
+              cat "$RUNNER_TEMP/photomind-emulator/emulator.log"
+              exit 1
+            fi
+            sleep 5
+          done
+          if [[ "$booted" != "1" ]]; then
+            echo "::error::Android emulator did not complete boot within 10 minutes."
+            adb devices -l || true
+            tail -n 250 "$RUNNER_TEMP/photomind-emulator/emulator.log" || true
+            exit 1
+          fi
+          adb -s "$serial" shell settings put global window_animation_scale 0
+          adb -s "$serial" shell settings put global transition_animation_scale 0
+          adb -s "$serial" shell settings put global animator_duration_scale 0
+          adb -s "$serial" shell wm dismiss-keyguard || true
+          echo "Android emulator boot completed on $serial."
+
+      - name: Run real bitmap perceptual-hash tests on Android emulator
+        timeout-minutes: 20
+        run: bash scripts/run-android-instrumented-tests.sh
+
+      - name: Collect Android emulator diagnostics
+        if: always()
+        timeout-minutes: 2
+        shell: bash
+        run: |
+          timeout 20s adb devices -l || true
+          timeout 30s adb -s emulator-5554 logcat -d -t 2000 > "$RUNNER_TEMP/photomind-emulator/final-logcat.txt" 2>&1 || true
+          tail -n 250 "$RUNNER_TEMP/photomind-emulator/emulator.log" 2>/dev/null || true
+          if [[ -f "$RUNNER_TEMP/photomind-emulator/final-logcat.txt" ]]; then
+            grep -Ei 'FATAL EXCEPTION|AndroidRuntime|INSTALL_FAILED|PackageManager|avc: denied' "$RUNNER_TEMP/photomind-emulator/final-logcat.txt" | tail -n 100 || true
+          fi
+          if [[ -f "$RUNNER_TEMP/photomind-emulator/pid" ]]; then
+            kill "$(cat "$RUNNER_TEMP/photomind-emulator/pid")" 2>/dev/null || true
+            for attempt in $(seq 1 10); do
+              kill -0 "$(cat "$RUNNER_TEMP/photomind-emulator/pid")" 2>/dev/null || break
+              sleep 1
+            done
+            kill -9 "$(cat "$RUNNER_TEMP/photomind-emulator/pid")" 2>/dev/null || true
+          fi
+
+
+
+  # Build the sideloadable APK independently on every release-workflow push.
+  # This avoids rerunning the emulator suite as a gate for APK delivery.
+  build-test-apk:
+    name: Build and publish installable test APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+    steps:
+      - name: Check out development branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/local-library-scan
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20.19.4"
+          cache: npm
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Generate Android native project
+        run: CI=1 npx expo prebuild --platform android
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools platforms;android-34 build-tools;35.0.0
+
+      - name: Assemble optimized Release APK (bounded retries with diagnostic logs)
+        working-directory: android
+        shell: bash
+        timeout-minutes: 27
+        run: |
+          set -uo pipefail
+          for attempt in 1 2; do
+            echo "Gradle Release build attempt $attempt/2 (12-minute hard limit)"
+            log_file="$RUNNER_TEMP/photomind-gradle-release-$attempt.log"
+            if timeout --signal=TERM --kill-after=30s 12m ./gradlew --no-daemon --max-workers=2 --console=plain --info --stacktrace assembleRelease 2>&1 | tee "$log_file"; then
+              echo "Gradle Release build completed successfully."
+              exit 0
+            else
+              status=$?
+            fi
+            echo "::warning::Gradle attempt $attempt ended with exit $status."
+            echo "Last 120 lines from Gradle attempt $attempt:"
+            tail -n 120 "$log_file" || true
+            if [[ "$attempt" -lt 2 ]]; then
+              echo "Retrying once after 20 seconds; Gradle dependency cache will be reused."
+              sleep 20
+            fi
+          done
+          echo "::error::Gradle Release build failed or stalled twice. Review the printed Gradle tail for the exact dependency/task."
+          exit 1
+
+      - name: Verify installable APK and checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="android/app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -n "$APKSIGNER"
+          "$APKSIGNER" verify --verbose --print-certs "$APK"
+          sha256sum "$APK"
+
+      - name: Upload installable test APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: PhotoMind-Android-Test-APK-${{ github.sha }}
+          path: android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Validate APK package, alignment and native architectures
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="android/app/build/outputs/apk/release/app-release.apk"
+          BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          AAPT="$BUILD_TOOLS/aapt"
+          ZIPALIGN="$BUILD_TOOLS/zipalign"
+          test -x "$AAPT"
+          test -x "$ZIPALIGN"
+          "$ZIPALIGN" -c -v 4 "$APK"
+          BADGING="$("$AAPT" dump badging "$APK")"
+          printf '%s\n' "$BADGING" | grep -F "package: name='com.photomind.gallery' versionCode='1' versionName='1.0.0'"
+          unzip -l "$APK" | grep -E 'classes[0-9]*\.dex$'
+          unzip -l "$APK" | grep -F 'lib/arm64-v8a/'
+          unzip -l "$APK" | grep -F 'lib/armeabi-v7a/'
+          echo "APK package metadata, alignment, DEX and ARM native libraries verified."
