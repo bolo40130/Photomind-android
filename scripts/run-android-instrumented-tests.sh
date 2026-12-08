@@ -55,14 +55,38 @@ if [[ "$boot_complete" != "1" ]]; then
   exit 1
 fi
 
-echo "Android emulator boot completed. Running real Bitmap instrumentation tests."
+echo "Android emulator boot completed. Checking device storage and test APK installation."
+"$ADB_BIN" -s "$serial" shell df -h /data || true
+"$ADB_BIN" -s "$serial" shell getprop ro.product.cpu.abilist || true
+"$ADB_BIN" -s "$serial" logcat -c || true
+
 cd android
-# Print the generated autolinking projects and verify that the expected Expo
-# module test task exists before executing it. This keeps path failures explicit.
-./gradlew --no-daemon --max-workers=2 projects --console=plain
-./gradlew --no-daemon --max-workers=2 :photomind-photo-features:tasks --all --console=plain \
-  | grep -Fq connectedDebugAndroidTest
+# Compile the module test APK separately so we can run a direct Package Manager
+# installation preflight. The previous UTP failure reported only "Failed to
+# install APK" and ran zero tests; adb gives the underlying INSTALL_FAILED_* reason.
+./gradlew --no-daemon --max-workers=2 :photomind-photo-features:assembleDebugAndroidTest
+TEST_APK="../modules/photo-features/android/build/outputs/apk/androidTest/debug/photomind-photo-features-debug-androidTest.apk"
+if [[ ! -s "$TEST_APK" ]]; then
+  echo "::error::Expected Android instrumentation APK was not generated: $TEST_APK"
+  exit 1
+fi
+BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+AAPT="$BUILD_TOOLS/aapt"
+TEST_PACKAGE="$("$AAPT" dump badging "$TEST_APK" | sed -n "s/^package: name='\([^']*\)'.*/\1/p" | head -n 1)"
+if [[ -z "$TEST_PACKAGE" ]]; then
+  echo "::error::Could not read the instrumentation APK package name."
+  exit 1
+fi
+
+echo "Directly installing test APK package $TEST_PACKAGE to expose Package Manager errors."
+if ! "$ADB_BIN" -s "$serial" install -r -t "$TEST_APK"; then
+  echo "::error::Direct test APK installation failed; collecting Package Manager diagnostics."
+  "$ADB_BIN" -s "$serial" logcat -d -t 1200 | grep -Ei 'PackageManager|PackageInstaller|INSTALL_FAILED|avc: denied|FATAL EXCEPTION' | tail -n 180 || true
+  "$ADB_BIN" -s "$serial" shell df -h /data || true
+  exit 1
+fi
+
+echo "Direct test APK installation succeeded. Running Gradle's connected instrumentation task."
 # Run only the native photo module's real Bitmap fixtures. The aggregate
-# connectedDebugAndroidTest task also installs unrelated Expo/app test APKs,
-# increasing emulator load and causing avoidable ADB install failures.
+# connectedDebugAndroidTest task also installs unrelated Expo/app test APKs.
 ./gradlew --no-daemon --max-workers=2 --stacktrace :photomind-photo-features:connectedDebugAndroidTest
