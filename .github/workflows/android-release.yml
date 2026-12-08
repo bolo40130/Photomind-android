@@ -24,6 +24,9 @@ jobs:
     name: Prebuild, compile and verify Android APK
     runs-on: ubuntu-24.04
     timeout-minutes: 55
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
     steps:
       - name: Check out development branch
         uses: actions/checkout@v4
@@ -42,9 +45,6 @@ jobs:
           distribution: temurin
           java-version: "17"
           cache: gradle
-
-      - name: Set up Android SDK command-line tools
-        uses: android-actions/setup-android@v3
 
       - name: Install pinned npm
         run: npm install --global npm@10.8.2
@@ -77,10 +77,21 @@ jobs:
         run: CI=1 npx expo prebuild --platform android
 
       - name: Install Android emulator system image
+        shell: bash
         run: |
-          yes | sdkmanager --licenses >/dev/null
-          sdkmanager --install "platform-tools" "platforms;android-34" "build-tools;35.0.0" "emulator" "system-images;android-34;google_apis;x86_64"
-          echo "no" | avdmanager create avd --force --name photomind-ci --device pixel_2 --package "system-images;android-34;google_apis;x86_64"
+          set -euo pipefail
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/16.0/bin/sdkmanager"
+          AVDMANAGER="$ANDROID_HOME/cmdline-tools/16.0/bin/avdmanager"
+          test -x "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          "$SDKMANAGER" --install "platform-tools" "platforms;android-34" "build-tools;35.0.0" "emulator" "system-images;android-34;google_apis;x86_64"
+          {
+            echo "$ANDROID_HOME/platform-tools"
+            echo "$ANDROID_HOME/emulator"
+            echo "$ANDROID_HOME/cmdline-tools/16.0/bin"
+            echo "$ANDROID_HOME/build-tools/35.0.0"
+          } >> "$GITHUB_PATH"
+          echo "no" | "$AVDMANAGER" create avd --force --name photomind-ci --device pixel_2 --package "system-images;android-34;google_apis;x86_64"
 
       - name: Start Android emulator and wait for Android boot
         shell: bash
