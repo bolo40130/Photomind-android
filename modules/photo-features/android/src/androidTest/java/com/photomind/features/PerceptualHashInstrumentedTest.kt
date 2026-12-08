@@ -145,13 +145,27 @@ class PerceptualHashInstrumentedTest {
     return bitmap
   }
 
-  private fun jpegRoundTrip(source: Bitmap, quality: Int): Bitmap {
+  private fun readPhotoAssetBytes(name: String): ByteArray =
+    InstrumentationRegistry.getInstrumentation().context.assets.open(name).use { it.readBytes() }
+
+  private fun readPhotoAsset(name: String): Bitmap {
+    val bytes = readPhotoAssetBytes(name)
+    val options = BitmapFactory.Options().apply {
+      inSampleSize = 4
+      inPreferredConfig = Bitmap.Config.ARGB_8888
+    }
+    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+      ?: throw AssertionError("Real photo fixture could not be decoded: $name")
+  }
+
+  private fun jpegBytes(source: Bitmap, quality: Int): ByteArray {
     val bytes = ByteArrayOutputStream()
     source.compress(Bitmap.CompressFormat.JPEG, quality, bytes)
-    val decoded = BitmapFactoryCompat.decode(bytes.toByteArray())
-    bytes.close()
-    return decoded
+    return bytes.toByteArray().also { bytes.close() }
   }
+
+  private fun jpegRoundTrip(source: Bitmap, quality: Int): Bitmap =
+    BitmapFactoryCompat.decode(jpegBytes(source, quality))
 
   @Test
   fun resizedCompressedCopiesAcrossQualitiesAreSuggestedAsSimilar() {
