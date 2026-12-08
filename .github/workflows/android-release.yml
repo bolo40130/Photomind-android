@@ -172,6 +172,7 @@ jobs:
 
       - name: Collect Android emulator diagnostics
         if: always()
+        timeout-minutes: 2
         shell: bash
         run: |
           timeout 20s adb devices -l || true
