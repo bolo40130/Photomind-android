@@ -80,17 +80,32 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          SDKMANAGER="$ANDROID_HOME/cmdline-tools/16.0/bin/sdkmanager"
-          AVDMANAGER="$ANDROID_HOME/cmdline-tools/16.0/bin/avdmanager"
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -mindepth 2 -maxdepth 2 -type f -name sdkmanager | sort -V | tail -n 1)"
           test -x "$SDKMANAGER"
-          yes | "$SDKMANAGER" --licenses >/dev/null
-          "$SDKMANAGER" --install "platform-tools" "platforms;android-34" "build-tools;35.0.0" "emulator" "system-images;android-34;google_apis;x86_64"
+          SDK_BIN="$(dirname "$SDKMANAGER")"
+          AVDMANAGER="$SDK_BIN/avdmanager"
           {
             echo "$ANDROID_HOME/platform-tools"
             echo "$ANDROID_HOME/emulator"
-            echo "$ANDROID_HOME/cmdline-tools/16.0/bin"
-            echo "$ANDROID_HOME/build-tools/35.0.0"
+            echo "$SDK_BIN"
           } >> "$GITHUB_PATH"
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$SDK_BIN:$PATH"
+          mkdir -p "$RUNNER_TEMP/photomind-sdk"
+          echo "Using SDK manager: $SDKMANAGER"
+          "$SDKMANAGER" --list_installed | tee "$RUNNER_TEMP/photomind-sdk/installed.txt"
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          install_package() {
+            local package="$1"
+            if ! grep -Fq "$package" "$RUNNER_TEMP/photomind-sdk/installed.txt"; then
+              echo "Installing missing SDK package: $package"
+              "$SDKMANAGER" --install "$package"
+            fi
+          }
+          install_package "platform-tools"
+          install_package "platforms;android-34"
+          install_package "build-tools;35.0.0"
+          install_package "emulator"
+          install_package "system-images;android-34;google_apis;x86_64"
           echo "no" | "$AVDMANAGER" create avd --force --name photomind-ci --device pixel_2 --package "system-images;android-34;google_apis;x86_64"
 
       - name: Start Android emulator and wait for Android boot
