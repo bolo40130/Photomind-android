@@ -73,23 +73,70 @@ jobs:
       - name: Generate Android native project
         run: npx expo prebuild --platform android --non-interactive
 
-      - name: Run real bitmap perceptual-hash tests on Android emulator
-        uses: ReactiveCircus/android-emulator-runner@v2
+      - name: Install Android emulator system image
+        run: |
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager --install "platform-tools" "platforms;android-34" "build-tools;35.0.0" "emulator" "system-images;android-34;google_apis;x86_64"
+          echo "no" | avdmanager create avd --force --name photomind-ci --device pixel_2 --package "system-images;android-34;google_apis;x86_64"
+
+      - name: Start Android emulator and wait for Android boot
+        shell: bash
         env:
-          # GitHub Linux hosted runners may not expose KVM. Android Emulator
-          # otherwise exits immediately when the action disables acceleration.
           ANDROID_I_WANT_MY_TCG: "yes"
-        with:
-          api-level: 34
-          target: google_apis
-          arch: x86_64
-          profile: pixel_2
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -wipe-data
-          disable-animations: true
-          cores: 2
-          ram-size: 2048
-          heap-size: 512
-          script: bash scripts/run-android-instrumented-tests.sh
+          ANDROID_EMULATOR_WAIT_TIME_BEFORE_KILL: "60"
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/photomind-emulator"
+          emulator -avd photomind-ci -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -no-snapshot-save -wipe-data -accel off -memory 4096 -cores 4 -no-metrics > "$RUNNER_TEMP/photomind-emulator/emulator.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/photomind-emulator/pid"
+          adb start-server
+          serial="emulator-5554"
+          booted=""
+          for attempt in $(seq 1 120); do
+            state="$(adb devices | awk -v serial="$serial" '$1 == serial { print $2 }')"
+            if [[ "$state" == "offline" ]]; then
+              adb reconnect offline >/dev/null 2>&1 || true
+            elif [[ "$state" == "device" ]]; then
+              booted="$(adb -s "$serial" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+              if [[ "$booted" == "1" ]]; then break; fi
+            fi
+            if ! kill -0 "$(cat "$RUNNER_TEMP/photomind-emulator/pid")" 2>/dev/null; then
+              echo "::error::Android emulator process exited before boot completed."
+              cat "$RUNNER_TEMP/photomind-emulator/emulator.log"
+              exit 1
+            fi
+            sleep 5
+          done
+          if [[ "$booted" != "1" ]]; then
+            echo "::error::Android emulator did not complete boot within 10 minutes."
+            adb devices -l || true
+            tail -n 250 "$RUNNER_TEMP/photomind-emulator/emulator.log" || true
+            exit 1
+          fi
+          adb -s "$serial" shell settings put global window_animation_scale 0
+          adb -s "$serial" shell settings put global transition_animation_scale 0
+          adb -s "$serial" shell settings put global animator_duration_scale 0
+          adb -s "$serial" shell wm dismiss-keyguard || true
+          echo "Android emulator boot completed on $serial."
+
+      - name: Run real bitmap perceptual-hash tests on Android emulator
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
+        run: bash scripts/run-android-instrumented-tests.sh
+
+      - name: Collect Android emulator diagnostics
+        if: always()
+        shell: bash
+        run: |
+          adb devices -l || true
+          adb -s emulator-5554 logcat -d -t 2000 > "$RUNNER_TEMP/photomind-emulator/final-logcat.txt" 2>&1 || true
+          tail -n 250 "$RUNNER_TEMP/photomind-emulator/emulator.log" 2>/dev/null || true
+          if [[ -f "$RUNNER_TEMP/photomind-emulator/final-logcat.txt" ]]; then
+            grep -Ei 'FATAL EXCEPTION|AndroidRuntime|INSTALL_FAILED|PackageManager|avc: denied' "$RUNNER_TEMP/photomind-emulator/final-logcat.txt" | tail -n 100 || true
+          fi
+          if [[ -f "$RUNNER_TEMP/photomind-emulator/pid" ]]; then
+            kill "$(cat "$RUNNER_TEMP/photomind-emulator/pid")" 2>/dev/null || true
+          fi
 
       - name: Assemble optimized Release APK
         working-directory: android
