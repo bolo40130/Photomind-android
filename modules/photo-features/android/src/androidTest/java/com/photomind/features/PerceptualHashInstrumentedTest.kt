@@ -90,6 +90,17 @@ class PerceptualHashInstrumentedTest {
   }
 
   @Test
+  fun hashOf32PixelBitmapDoesNotRecycleCallerOwnedBitmap() {
+    val bitmap = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888)
+    try {
+      PerceptualHash.fromBitmap(bitmap)
+      assertTrue("The helper must not recycle a caller-owned 32x32 bitmap", !bitmap.isRecycled)
+    } finally {
+      if (!bitmap.isRecycled) bitmap.recycle()
+    }
+  }
+
+  @Test
   fun identicalPixelsHaveZeroDistance() {
     val bitmap = makeScene(0)
     try {
