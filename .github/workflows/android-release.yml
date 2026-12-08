@@ -226,10 +226,9 @@ jobs:
 
 
 
-  # Do not compile or publish the installable APK until the Android
-  # perceptual-hash instrumentation suite has completed successfully.
+  # Build the installable APK in parallel with emulator instrumentation.
+  # The artifact is a test build until the Android instrumentation job passes.
   build-test-apk:
-    needs: build-release-apk
     name: Build and publish installable test APK
     runs-on: ubuntu-24.04
     timeout-minutes: 35
