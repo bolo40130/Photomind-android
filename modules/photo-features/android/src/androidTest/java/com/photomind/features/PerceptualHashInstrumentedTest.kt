@@ -16,6 +16,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.ByteArrayOutputStream
+import java.io.File
+import android.net.Uri
+import android.graphics.Matrix
+import androidx.exifinterface.media.ExifInterface
 import java.security.MessageDigest
 import kotlin.random.Random
 
@@ -436,6 +440,69 @@ class PerceptualHashInstrumentedTest {
       bitmap.recycle()
     }
   }
+
+  @Test
+  fun productionUriPipelineMatchesResizedJpegAndExifNormalizedCameraCopy() {
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val originalBytes = readPhotoAssetBytes("real-landscape.jpg")
+    val originalFile = File(context.cacheDir, "photomind-source-${System.nanoTime()}.jpg")
+    val resizedFile = File(context.cacheDir, "photomind-resized-${System.nanoTime()}.jpg")
+    val exifRotatedFile = File(context.cacheDir, "photomind-exif-${System.nanoTime()}.jpg")
+    originalFile.writeBytes(originalBytes)
+
+    val originalBitmap = BitmapFactory.decodeByteArray(originalBytes, 0, originalBytes.size)
+      ?: throw AssertionError("Could not decode real JPEG integration fixture.")
+    val resized = Bitmap.createScaledBitmap(
+      originalBitmap,
+      (originalBitmap.width * 0.35f).toInt().coerceAtLeast(1),
+      (originalBitmap.height * 0.35f).toInt().coerceAtLeast(1),
+      true
+    )
+    val physicallyRotated = Bitmap.createBitmap(
+      originalBitmap,
+      0,
+      0,
+      originalBitmap.width,
+      originalBitmap.height,
+      Matrix().apply { postRotate(90f) },
+      true
+    )
+
+    try {
+      resizedFile.writeBytes(jpegBytes(resized, 42))
+      exifRotatedFile.writeBytes(jpegBytes(physicallyRotated, 90))
+      ExifInterface(exifRotatedFile.absolutePath).apply {
+        setAttribute(
+          ExifInterface.TAG_ORIENTATION,
+          ExifInterface.ORIENTATION_ROTATE_270.toString()
+        )
+        saveAttributes()
+      }
+
+      val originalHash = PerceptualHash.fromUri(context, Uri.fromFile(originalFile))
+      val resizedHash = PerceptualHash.fromUri(context, Uri.fromFile(resizedFile))
+      val exifHash = PerceptualHash.fromUri(context, Uri.fromFile(exifRotatedFile))
+
+      val resizedDistance = PerceptualHash.hammingDistance(originalHash, resizedHash)
+      assertTrue(
+        "The production ContentResolver pipeline must match a resized/recompressed JPEG; distance=$resizedDistance",
+        resizedDistance <= 8
+      )
+      val exifDistance = PerceptualHash.hammingDistance(originalHash, exifHash)
+      assertTrue(
+        "The production URI pipeline must normalize EXIF orientation before comparison; distance=$exifDistance",
+        exifDistance <= 8
+      )
+    } finally {
+      originalBitmap.recycle()
+      resized.recycle()
+      physicallyRotated.recycle()
+      originalFile.delete()
+      resizedFile.delete()
+      exifRotatedFile.delete()
+    }
+  }
+
 }
 
 private object BitmapFactoryCompat {
