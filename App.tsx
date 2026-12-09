@@ -135,6 +135,7 @@ function ZoomableImage({uri,style}:{uri:string;style?:any}) {
   const translateY = useRef(new Animated.Value(0)).current;
   const scaleValue = useRef(1);
   const panStart = useRef({x:0,y:0});
+  const panOffset = useRef({x:0,y:0});
   const pinchStart = useRef({distance:0,scale:1});
   const [loaded,setLoaded] = useState(false);
   const [failed,setFailed] = useState(false);
@@ -142,6 +143,7 @@ function ZoomableImage({uri,style}:{uri:string;style?:any}) {
   const reset = () => {
     scaleValue.current = 1;
     scale.setValue(1);
+    panOffset.current = {x:0,y:0};
     translateX.setValue(0);
     translateY.setValue(0);
   };
@@ -170,7 +172,7 @@ function ZoomableImage({uri,style}:{uri:string;style?:any}) {
       if (touches.length > 1) {
         pinchStart.current = {distance:distanceBetween(touches),scale:scaleValue.current};
       } else {
-        panStart.current = {x:(translateX as any).__getValue(),y:(translateY as any).__getValue()};
+        panStart.current = {...panOffset.current};
       }
     },
     onPanResponderMove: (event,gesture) => {
@@ -183,8 +185,9 @@ function ZoomableImage({uri,style}:{uri:string;style?:any}) {
           scale.setValue(next);
         }
       } else if (scaleValue.current > 1.01) {
-        translateX.setValue(panStart.current.x + gesture.dx);
-        translateY.setValue(panStart.current.y + gesture.dy);
+        panOffset.current = {x:panStart.current.x + gesture.dx,y:panStart.current.y + gesture.dy};
+        translateX.setValue(panOffset.current.x);
+        translateY.setValue(panOffset.current.y);
       }
     },
     onPanResponderRelease: () => {
