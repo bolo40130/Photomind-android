@@ -354,7 +354,7 @@ function BurstPage({groups, similarityGroups, visualAnalyzing, visualProgress, v
         </View>
         {compareGroup && compareGroup.photos.length >= comparePairIndex + 2 ? <View style={styles.compareColumns}>
           {compareGroup.photos.slice(comparePairIndex, comparePairIndex + 2).map((photo, index) => <View key={photo.id} style={styles.compareItem}>
-            <Pressable onPress={() => setSelectedPhoto(photo)} style={styles.compareImage}><ZoomableImage uri={photo.uri}/></Pressable>
+            <View style={styles.compareImage}><ZoomableImage uri={photo.uri}/></View><Pressable onPress={() => setSelectedPhoto(photo)} style={styles.zoomFullScreenButton}><Text style={styles.zoomFullScreenText}>全屏精细查看</Text></Pressable>
             <Text style={styles.compareName} numberOfLines={2}>{photo.filename}</Text>
             <Text style={styles.compareMeta}>{photo.width} × {photo.height}</Text>
             <Text style={styles.compareMeta}>{formatBytes(photo.fileSize)}</Text>
@@ -888,6 +888,8 @@ const styles=StyleSheet.create({
   zoomControlText:{fontSize:16,color:"#FFFFFF",fontWeight:"800"},
   zoomHint:{fontSize:9,color:"#C3CAD5",textAlign:"center",marginTop:6,marginBottom:4},
   zoomError:{fontSize:11,color:"#FFFFFF",textAlign:"center",padding:16},
+  zoomFullScreenButton:{paddingVertical:6,paddingHorizontal:10,marginTop:5,borderRadius:9,backgroundColor:"rgba(255,255,255,.14)"},
+  zoomFullScreenText:{fontSize:10,color:"#FFFFFF",fontWeight:"700"},
   compareColumns:{flex:1,flexDirection:"row",gap:10,marginTop:18,alignItems:"center"},
   compareItem:{flex:1,minWidth:0,alignItems:"center",justifyContent:"center"},
   compareImage:{width:"100%",height:300},
