@@ -1,7 +1,7 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   View, Text, StyleSheet, ScrollView, Pressable, StatusBar,
-  Image, Modal, Alert, Switch
+  Image, Modal, Alert, Switch, Animated, PanResponder, ActivityIndicator, Linking
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
@@ -128,6 +128,97 @@ function formatBurstDuration(startTime:number,endTime:number) {
   return (startTime > 100_000_000_000 ? elapsed / 1000 : elapsed).toFixed(1);
 }
 
+
+function ZoomableImage({uri,style}:{uri:string;style?:any}) {
+  const scale = useRef(new Animated.Value(1)).current;
+  const translateX = useRef(new Animated.Value(0)).current;
+  const translateY = useRef(new Animated.Value(0)).current;
+  const scaleValue = useRef(1);
+  const panStart = useRef({x:0,y:0});
+  const panOffset = useRef({x:0,y:0});
+  const pinchStart = useRef({distance:0,scale:1});
+  const [loaded,setLoaded] = useState(false);
+  const [failed,setFailed] = useState(false);
+
+  const reset = () => {
+    scaleValue.current = 1;
+    scale.setValue(1);
+    panOffset.current = {x:0,y:0};
+    translateX.setValue(0);
+    translateY.setValue(0);
+  };
+  const changeScale = (factor:number) => {
+    const next = Math.max(1,Math.min(5,scaleValue.current*factor));
+    scaleValue.current = next;
+    scale.setValue(next);
+    if (next === 1) {
+      translateX.setValue(0);
+      translateY.setValue(0);
+    }
+  };
+  const distanceBetween = (touches:any[]) => {
+    if (touches.length < 2) return 0;
+    const dx = touches[0].pageX - touches[1].pageX;
+    const dy = touches[0].pageY - touches[1].pageY;
+    return Math.sqrt(dx*dx+dy*dy);
+  };
+  const responder = useRef(PanResponder.create({
+    onStartShouldSetPanResponder: (event) => event.nativeEvent.touches.length > 1 || scaleValue.current > 1.01,
+    onMoveShouldSetPanResponder: (event,gesture) =>
+      event.nativeEvent.touches.length > 1 ||
+      (scaleValue.current > 1.01 && (Math.abs(gesture.dx)>2 || Math.abs(gesture.dy)>2)),
+    onPanResponderGrant: (event) => {
+      const touches = event.nativeEvent.touches;
+      if (touches.length > 1) {
+        pinchStart.current = {distance:distanceBetween(touches),scale:scaleValue.current};
+      } else {
+        panStart.current = {...panOffset.current};
+      }
+    },
+    onPanResponderMove: (event,gesture) => {
+      const touches = event.nativeEvent.touches;
+      if (touches.length > 1) {
+        const currentDistance = distanceBetween(touches);
+        if (pinchStart.current.distance > 0) {
+          const next = Math.max(1,Math.min(5,pinchStart.current.scale*currentDistance/pinchStart.current.distance));
+          scaleValue.current = next;
+          scale.setValue(next);
+        }
+      } else if (scaleValue.current > 1.01) {
+        panOffset.current = {x:panStart.current.x + gesture.dx,y:panStart.current.y + gesture.dy};
+        translateX.setValue(panOffset.current.x);
+        translateY.setValue(panOffset.current.y);
+      }
+    },
+    onPanResponderRelease: () => {
+      if (scaleValue.current <= 1.01) reset();
+    },
+    onPanResponderTerminate: () => {
+      if (scaleValue.current <= 1.01) reset();
+    },
+    onPanResponderTerminationRequest: () => false
+  })).current;
+
+  return <View style={[styles.zoomContainer,style]}>
+    <View style={styles.zoomViewport} {...responder.panHandlers}>
+      {!loaded && !failed ? <ActivityIndicator size="large" color="#FFFFFF"/> : null}
+      {failed ? <Text style={styles.zoomError}>图片暂时无法加载，请返回后重试。</Text> : <Animated.Image
+        source={{uri}}
+        resizeMode="contain"
+        onLoad={() => setLoaded(true)}
+        onError={() => setFailed(true)}
+        style={[styles.zoomImage,{transform:[{translateX},{translateY},{scale}]}]}
+      />}
+    </View>
+    <View style={styles.zoomControls}>
+      <Pressable onPress={()=>changeScale(1/1.35)} style={styles.zoomControl}><Text style={styles.zoomControlText}>−</Text></Pressable>
+      <Pressable onPress={reset} style={styles.zoomReset}><Text style={styles.zoomControlText}>适应屏幕</Text></Pressable>
+      <Pressable onPress={()=>changeScale(1.35)} style={styles.zoomControl}><Text style={styles.zoomControlText}>＋</Text></Pressable>
+    </View>
+    <Text style={styles.zoomHint}>双指缩放或使用按钮放大 · 放大后可拖动查看细节</Text>
+  </View>;
+}
+
 function BurstPage({groups, similarityGroups, visualAnalyzing, visualProgress, visualError, photoCount, scanComplete, scanning, hashing, scannedCount, hashingCount, scanError, permission, selectedIds, onToggleSelected, onConfirmTrash, onScan, onCancelScan, onAnalyze, onCancelAnalyze, onLoadMore}:{groups:BurstCandidateGroup[];similarityGroups:PerceptualCandidateGroup[];visualAnalyzing:boolean;visualProgress:number;visualError:string|null;photoCount:number|null;scanComplete:boolean;scanning:boolean;hashing:boolean;scannedCount:number;hashingCount:number;scanError:string|null;permission:string;selectedIds:string[];onToggleSelected:(id:string)=>void;onConfirmTrash:()=>void;onScan:()=>void;onCancelScan:()=>void;onAnalyze:()=>void;onCancelAnalyze:()=>void;onLoadMore:(groupKey:string)=>Promise<void>}) {
   const [selectedPhoto, setSelectedPhoto] = useState<MetadataCandidatePhoto | null>(null);
   const [compareGroupKey, setCompareGroupKey] = useState<string | null>(null);
@@ -248,7 +339,7 @@ function BurstPage({groups, similarityGroups, visualAnalyzing, visualProgress, v
           </View>
           <Pressable onPress={()=>setSelectedPhoto(null)} style={styles.previewClose}><Text style={styles.previewCloseText}>关闭</Text></Pressable>
         </View>
-        {selectedPhoto?<Image source={{uri:selectedPhoto.uri}} resizeMode="contain" style={styles.previewImage}/>:null}
+        {selectedPhoto?<ZoomableImage uri={selectedPhoto.uri} style={styles.previewImage}/>:null}
         <Text style={styles.previewHint}>照片预览 · 请结合原图和文件信息自行判断</Text>
       </View>
     </Modal>
@@ -263,7 +354,7 @@ function BurstPage({groups, similarityGroups, visualAnalyzing, visualProgress, v
         </View>
         {compareGroup && compareGroup.photos.length >= comparePairIndex + 2 ? <View style={styles.compareColumns}>
           {compareGroup.photos.slice(comparePairIndex, comparePairIndex + 2).map((photo, index) => <View key={photo.id} style={styles.compareItem}>
-            <Pressable onPress={() => setSelectedPhoto(photo)}><Image source={{uri:photo.uri}} resizeMode="contain" style={styles.compareImage}/></Pressable>
+            <View style={styles.compareImage}><ZoomableImage uri={photo.uri}/></View><Pressable onPress={() => setSelectedPhoto(photo)} style={styles.zoomFullScreenButton}><Text style={styles.zoomFullScreenText}>全屏精细查看</Text></Pressable>
             <Text style={styles.compareName} numberOfLines={2}>{photo.filename}</Text>
             <Text style={styles.compareMeta}>{photo.width} × {photo.height}</Text>
             <Text style={styles.compareMeta}>{formatBytes(photo.fileSize)}</Text>
@@ -599,6 +690,8 @@ function VideoDuplicatePage({videoCount, scanComplete, groups, scanning, hashing
       </Pressable>
       {permission==="limited"?<Text style={styles.candidateFoot}>当前为部分视频访问权限，结果仅包含你授权的视频。</Text>:null}
       {error?<Text style={styles.errorNote}>{error}</Text>:null}
+      {permission==="denied" ? <Pressable onPress={()=>Linking.openSettings().catch(()=>Alert.alert("无法打开设置","请手动进入 Android 设置 → 应用 → PhotoMind → 权限，允许视频访问。"))} style={styles.visualActionButton}><Text style={styles.visualActionText}>打开系统设置 · 授权视频</Text></Pressable> : null}
+      {permission==="limited" ? <Text style={styles.candidateFoot}>当前仅能读取系统授权的视频；如需完整去重，请在系统设置中扩大视频访问范围。</Text> : null}
     </View>
     {selectedIds.length>0?<View style={styles.selectionBar}>
       <View style={{flex:1}}><Text style={styles.selectionTitle}>已选择 {selectedIds.length} 个视频</Text><Text style={styles.selectionHint}>Android 系统还会再次确认</Text></View>
@@ -786,6 +879,17 @@ const styles=StyleSheet.create({
   previewCloseText:{fontSize:12,color:"#FFFFFF",fontWeight:"700"},
   previewImage:{flex:1,width:"100%",marginTop:18},
   previewHint:{fontSize:11,color:"#C3CAD5",textAlign:"center",marginTop:12},
+  zoomContainer:{flex:1,width:"100%",alignItems:"center",justifyContent:"center",minHeight:180},
+  zoomViewport:{flex:1,width:"100%",minHeight:160,overflow:"hidden",alignItems:"center",justifyContent:"center"},
+  zoomImage:{width:"100%",height:"100%"},
+  zoomControls:{flexDirection:"row",alignItems:"center",justifyContent:"center",gap:12,marginTop:8},
+  zoomControl:{width:38,height:34,borderRadius:10,backgroundColor:"rgba(255,255,255,.16)",alignItems:"center",justifyContent:"center"},
+  zoomReset:{paddingHorizontal:13,height:34,borderRadius:10,backgroundColor:"rgba(255,255,255,.16)",alignItems:"center",justifyContent:"center"},
+  zoomControlText:{fontSize:16,color:"#FFFFFF",fontWeight:"800"},
+  zoomHint:{fontSize:9,color:"#C3CAD5",textAlign:"center",marginTop:6,marginBottom:4},
+  zoomError:{fontSize:11,color:"#FFFFFF",textAlign:"center",padding:16},
+  zoomFullScreenButton:{paddingVertical:6,paddingHorizontal:10,marginTop:5,borderRadius:9,backgroundColor:"rgba(255,255,255,.14)"},
+  zoomFullScreenText:{fontSize:10,color:"#FFFFFF",fontWeight:"700"},
   compareColumns:{flex:1,flexDirection:"row",gap:10,marginTop:18,alignItems:"center"},
   compareItem:{flex:1,minWidth:0,alignItems:"center",justifyContent:"center"},
   compareImage:{width:"100%",height:300},
