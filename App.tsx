@@ -687,6 +687,8 @@ function VideoDuplicatePage({videoCount, scanComplete, groups, scanning, hashing
       </Pressable>
       {permission==="limited"?<Text style={styles.candidateFoot}>当前为部分视频访问权限，结果仅包含你授权的视频。</Text>:null}
       {error?<Text style={styles.errorNote}>{error}</Text>:null}
+      {permission==="denied" ? <Pressable onPress={()=>Linking.openSettings().catch(()=>Alert.alert("无法打开设置","请手动进入 Android 设置 → 应用 → PhotoMind → 权限，允许视频访问。"))} style={styles.visualActionButton}><Text style={styles.visualActionText}>打开系统设置 · 授权视频</Text></Pressable> : null}
+      {permission==="limited" ? <Text style={styles.candidateFoot}>当前仅能读取系统授权的视频；如需完整去重，请在系统设置中扩大视频访问范围。</Text> : null}
     </View>
     {selectedIds.length>0?<View style={styles.selectionBar}>
       <View style={{flex:1}}><Text style={styles.selectionTitle}>已选择 {selectedIds.length} 个视频</Text><Text style={styles.selectionHint}>Android 系统还会再次确认</Text></View>
