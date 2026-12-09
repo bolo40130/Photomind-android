@@ -5,10 +5,16 @@ on:
   # its runner changes; ordinary app edits use the fast checks workflow.
   push:
     branches:
-      - feature/local-library-scan
+      - main
+      - fix/video-permission-photo-compare
     paths:
-      - "modules/photo-features/android/src/androidTest/**"
-      - "scripts/run-android-instrumented-tests.sh"
+      - "App.tsx"
+      - "app.json"
+      - "package.json"
+      - "package-lock.json"
+      - "src/**"
+      - "modules/**"
+      - "scripts/**"
       - ".github/workflows/android-release.yml"
   workflow_dispatch:
 
@@ -31,10 +37,8 @@ jobs:
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
     steps:
-      - name: Check out development branch
+      - name: Check out source revision
         uses: actions/checkout@v4
-        with:
-          ref: feature/local-library-scan
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -239,10 +243,8 @@ jobs:
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
     steps:
-      - name: Check out development branch
+      - name: Check out source revision
         uses: actions/checkout@v4
-        with:
-          ref: feature/local-library-scan
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
