@@ -37,4 +37,11 @@ assert.match(app, /onConfirmTrash=\{confirmTrash\}/);
 assert.match(app, /\.\.\.\(similar \? similarityGroups\.flatMap\(\(group\) => group\.photoIds\) : \[\]\)/);
 assert.match(app, /只有你明确标记的照片才会进入待删除列表/);
 
-console.log("Media runtime contracts passed: SQLite bindings, unknown-size hashing, explicit video permission, and human pairwise review.");
+console.log("Media runtime contracts passed: SQLite bindings, unknown-size hashing, explicit video permission, zoomable pairwise review, and human confirmation.");
+
+assert.match(videoHook, /response\.accessPrivileges === "none"/, "video permission must reject a none access privilege");
+assert.match(videoHook, /response\.accessPrivileges === "limited" \? "limited" : "granted"/, "limited video access must be shown honestly");
+assert.match(app, /function ZoomableImage/);
+assert.match(app, /双指缩放或使用按钮放大/);
+assert.match(app, /ZoomableImage uri=\{photo\.uri\}/, "pairwise compare must use the zoomable image viewer");
+assert.match(app, /Linking\.openSettings\(\)/, "video permission denial must provide a settings route");
