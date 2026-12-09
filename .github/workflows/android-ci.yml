@@ -3,7 +3,8 @@ name: PhotoMind Android Fast Checks
 on:
   push:
     branches:
-      - feature/local-library-scan
+      - main
+      - fix/video-permission-photo-compare
     paths:
       - "package.json"
       - "package-lock.json"
@@ -13,6 +14,9 @@ on:
       - "modules/**"
       - "scripts/**"
       - ".github/workflows/android-ci.yml"
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
@@ -28,8 +32,6 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: feature/local-library-scan
       - uses: actions/setup-node@v4
         with:
           node-version: "20.19.4"
