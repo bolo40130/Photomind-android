@@ -256,14 +256,16 @@ export function useVideoLibrary() {
         response = await MediaLibrary.requestPermissionsAsync(false, ["video"]);
       }
       if (scanRun.current !== runId) return;
-      if (!response.granted) {
+      if (!response.granted || response.accessPrivileges === "none") {
         setPermission("denied");
         setError(response.canAskAgain
-          ? "尚未获得视频访问权限。请在系统弹窗中允许 PhotoMind 访问视频，然后重新扫描。"
-          : "系统当前未授予视频访问权限。请打开 Android 设置 → 应用 → PhotoMind → 权限，单独允许“视频”访问后返回重试。");
+          ? "尚未获得视频访问权限。请在系统弹窗中允许 PhotoMind 访问视频；如果弹窗没有出现，请打开系统设置单独授权“视频”。"
+          : "系统当前未授予视频访问权限。请打开 Android 设置 → 应用 → PhotoMind → 权限，允许“视频”访问（不要只选择照片），返回后重新扫描。");
         return;
       }
-      setPermission("granted");
+      // Android 14+ may grant access only to user-selected media. Keep that
+      // state visible instead of presenting the scan as full-library access.
+      setPermission(response.accessPrivileges === "limited" ? "limited" : "granted");
 
       let cursor: string | undefined;
       let hasNextPage = true;
