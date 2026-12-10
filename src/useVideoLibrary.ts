@@ -25,7 +25,6 @@ import { getVideoFileSize, hasDetachedExternalVolumes } from "../modules/photo-f
 import { recoverPendingTrashOperations } from "./trashRecovery";
 
 const PAGE_SIZE = 80;
-const HASH_BATCH_SIZE = 20;
 const VIDEO_METADATA_CONCURRENCY = 4;
 
 async function mapWithConcurrency<T, R>(
@@ -138,48 +137,42 @@ export function useVideoLibrary() {
         }
       }
       if (pendingScanId && isCurrent()) {
+        // Previous app versions used this marker for whole-file SHA-256 work.
+        // The metadata-first workflow now treats an indexed generation as complete
+        // and exposes candidate groups for manual review instead of auto-hashing.
         await discardVideoScanBackup();
         const count = await getIndexedVideoCount(pendingScanId);
         if (!isCurrent()) return;
+        await setLastCompletedVideoScanId(pendingScanId);
+        await clearPendingVideoHashScanId(pendingScanId);
+        const [groups, indexedVideos] = await Promise.all([
+          getExactDuplicateVideoGroups(pendingScanId),
+          getVideoMetadataCandidates(pendingScanId)
+        ]);
+        if (!isCurrent()) return;
         setActiveScanId(pendingScanId);
+        setDuplicateGroups(groups);
+        setCandidateGroups(buildVideoMetadataCandidateGroups(indexedVideos));
         setTotalCount(count);
         setScannedCount(count);
         setScanning(false);
-        setHashing(true);
-        const result = await hashPendingVideos(
-          pendingScanId,
-          isCurrent,
-          (processed) => setHashingCount(processed)
-        );
-        if (!isCurrent()) return;
-        if (result === "complete") {
-          await setLastCompletedVideoScanId(pendingScanId);
-          await clearPendingVideoHashScanId(pendingScanId);
-          const groups = await getExactDuplicateVideoGroups(pendingScanId);
-          if (!isCurrent()) return;
-          setDuplicateGroups(groups);
-          setActiveScanId(pendingScanId);
-        } else if (result === "failed") {
-          setError("已恢复上次视频扫描，但部分文件仍无法计算哈希。保留待重试状态，请重新尝试扫描。");
-        } else if (result === "unavailable") {
-          setError("检测到未完成的视频哈希任务，但当前安装包未包含 SHA-256 原生模块。任务已保留，安装完整版本后可继续。");
-        }
         setHashing(false);
-        setScanComplete(result === "complete");
-        // The pending generation is durable even when some files need a later retry.
+        setScanComplete(true);
         startupRecoverySucceeded = true;
         return;
       }
 
       const scanId = await getLastCompletedVideoScanId();
       if (!scanId || !isCurrent()) return;
-      const [groups, count] = await Promise.all([
+      const [groups, count, indexedVideos] = await Promise.all([
         getExactDuplicateVideoGroups(scanId),
-        getIndexedVideoCount(scanId)
+        getIndexedVideoCount(scanId),
+        getVideoMetadataCandidates(scanId)
       ]);
       if (isCurrent()) {
         setActiveScanId(scanId);
         setDuplicateGroups(groups);
+        setCandidateGroups(buildVideoMetadataCandidateGroups(indexedVideos));
         setTotalCount(count);
         setScannedCount(count);
         setScanComplete(true);
