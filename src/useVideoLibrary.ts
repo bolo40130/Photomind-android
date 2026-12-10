@@ -134,6 +134,28 @@ export function useVideoLibrary() {
   const recoveryReady = useRef(false);
   const duplicatePageRequests = useRef(new Set<string>());
 
+
+  const refreshPermission = useCallback(async () => {
+    const current = await MediaLibrary.getPermissionsAsync(false, ["video"]);
+    const next = !current.granted || current.accessPrivileges === "none"
+      ? "denied"
+      : current.accessPrivileges === "limited" ? "limited" : "granted";
+    setPermission(next);
+    return next;
+  }, []);
+
+  const requestPermission = useCallback(async () => {
+    const current = await MediaLibrary.getPermissionsAsync(false, ["video"]);
+    const response = current.granted && current.accessPrivileges !== "none"
+      ? current
+      : await MediaLibrary.requestPermissionsAsync(false, ["video"]);
+    const next = !response.granted || response.accessPrivileges === "none"
+      ? "denied"
+      : response.accessPrivileges === "limited" ? "limited" : "granted";
+    setPermission(next);
+    return next;
+  }, []);
+
   const refreshGroups = useCallback(async (scanId: string) => {
     const [groups, indexedVideos] = await Promise.all([getExactDuplicateVideoGroups(scanId), getVideoMetadataCandidates(scanId)]);
     setDuplicateGroups(groups);
@@ -418,6 +440,8 @@ export function useVideoLibrary() {
 
   return {
     permission,
+    refreshPermission,
+    requestPermission,
     videos,
     candidateGroups,
     totalCount,
