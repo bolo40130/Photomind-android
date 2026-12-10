@@ -14,18 +14,14 @@ import {
   beginVideoScanBackup,
   recoverVideoScanBackup,
   discardVideoScanBackup,
-  getUnhashedVideoCandidates,
-  saveVideoHashFailure,
-  getVideoHashFailureCount,
   removeStaleIndexedVideos,
   saveVideoBatch,
-  saveVideoContentHash,
   setLastCompletedVideoScanId,
   type LocalVideoRecord,
   type VideoDuplicateGroup,
   type VideoDuplicateItem
 } from "./photoDatabase";
-import { computeSha256, getVideoFileSize, hasDetachedExternalVolumes, isSha256Available } from "../modules/photo-features/src";
+import { getVideoFileSize, hasDetachedExternalVolumes } from "../modules/photo-features/src";
 import { recoverPendingTrashOperations } from "./trashRecovery";
 
 const PAGE_SIZE = 80;
@@ -77,46 +73,6 @@ function buildVideoMetadataCandidateGroups(videos: VideoDuplicateItem[]): VideoM
   return Array.from(groups.values()).filter((group) => group.videos.length > 1)
     .sort((a, b) => b.videos.length - a.videos.length);
 }
-type VideoHashResult = "complete" | "failed" | "unavailable" | "cancelled";
-
-async function hashPendingVideos(
-  scanId: string,
-  isCurrent: () => boolean,
-  onProgress: (processed: number) => void
-): Promise<VideoHashResult> {
-  if (!isSha256Available()) return "unavailable";
-  let processed = 0;
-  while (isCurrent()) {
-    const pending = await getUnhashedVideoCandidates(scanId, HASH_BATCH_SIZE);
-    if (!isCurrent()) return "cancelled";
-    if (pending.length === 0) {
-      // Failed files remain pending, but their retry backoff prevents one
-      // unreadable asset from monopolizing the queue on every launch.
-      const failures = await getVideoHashFailureCount(scanId);
-      return failures > 0 ? "failed" : "complete";
-    }
-    for (const video of pending) {
-      if (!isCurrent()) return "cancelled";
-      let digest: string;
-      try {
-        digest = await computeSha256(video.uri);
-      } catch (error) {
-        if (!isCurrent()) return "cancelled";
-        // Isolate this asset and continue hashing the rest of the batch.
-        // The failure is tied to this scan generation and its media signature.
-        await saveVideoHashFailure(video, scanId, error);
-        continue;
-      }
-      if (!isCurrent()) return "cancelled";
-      // Database write failures are not mislabeled as unreadable media.
-      await saveVideoContentHash(video.id, digest, scanId);
-      processed += 1;
-      onProgress(processed);
-    }
-  }
-  return "cancelled";
-}
-
 export function useVideoLibrary() {
   const [permission, setPermission] = useState<"unknown" | "granted" | "limited" | "denied">("unknown");
   const [videos, setVideos] = useState<LocalVideoRecord[]>([]);
