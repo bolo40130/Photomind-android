@@ -1412,3 +1412,14 @@ export async function removeVideosFromIndex(assetIds: string[]) {
     await db.runAsync(`DELETE FROM videos WHERE asset_id IN (${placeholders})`, ...batch);
   }
 }
+
+
+export async function getVideoMetadataCandidates(scanId: string): Promise<VideoDuplicateItem[]> {
+  const db = await getDatabase();
+  return db.getAllAsync<VideoDuplicateItem>(
+    `SELECT asset_id AS id,uri,filename,width,height,creation_time AS creationTime,
+      modification_time AS modificationTime,duration,COALESCE(file_size,0) AS fileSize
+     FROM videos WHERE last_seen_scan_id=? ORDER BY asset_id ASC`,
+    scanId
+  );
+}
