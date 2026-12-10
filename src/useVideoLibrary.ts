@@ -3,6 +3,7 @@ import * as MediaLibrary from "expo-media-library";
 import { File } from "expo-file-system";
 import {
   getExactDuplicateVideoGroups,
+  getVideoMetadataCandidates,
   getMoreDuplicateVideoItems,
   getIndexedVideoMetadata,
   getIndexedVideoCount,
@@ -13,21 +14,17 @@ import {
   beginVideoScanBackup,
   recoverVideoScanBackup,
   discardVideoScanBackup,
-  getUnhashedVideoCandidates,
-  saveVideoHashFailure,
-  getVideoHashFailureCount,
   removeStaleIndexedVideos,
   saveVideoBatch,
-  saveVideoContentHash,
   setLastCompletedVideoScanId,
   type LocalVideoRecord,
-  type VideoDuplicateGroup
+  type VideoDuplicateGroup,
+  type VideoDuplicateItem
 } from "./photoDatabase";
-import { computeSha256, getVideoFileSize, hasDetachedExternalVolumes, isSha256Available } from "../modules/photo-features/src";
+import { getVideoFileSize, hasDetachedExternalVolumes } from "../modules/photo-features/src";
 import { recoverPendingTrashOperations } from "./trashRecovery";
 
 const PAGE_SIZE = 80;
-const HASH_BATCH_SIZE = 20;
 const VIDEO_METADATA_CONCURRENCY = 4;
 
 async function mapWithConcurrency<T, R>(
@@ -48,46 +45,33 @@ async function mapWithConcurrency<T, R>(
   return results;
 }
 
-type VideoHashResult = "complete" | "failed" | "unavailable" | "cancelled";
+type VideoMetadataCandidateGroup = { key: string; reason: string; videos: VideoDuplicateItem[] };
 
-async function hashPendingVideos(
-  scanId: string,
-  isCurrent: () => boolean,
-  onProgress: (processed: number) => void
-): Promise<VideoHashResult> {
-  if (!isSha256Available()) return "unavailable";
-  let processed = 0;
-  while (isCurrent()) {
-    const pending = await getUnhashedVideoCandidates(scanId, HASH_BATCH_SIZE);
-    if (!isCurrent()) return "cancelled";
-    if (pending.length === 0) {
-      // Failed files remain pending, but their retry backoff prevents one
-      // unreadable asset from monopolizing the queue on every launch.
-      const failures = await getVideoHashFailureCount(scanId);
-      return failures > 0 ? "failed" : "complete";
-    }
-    for (const video of pending) {
-      if (!isCurrent()) return "cancelled";
-      let digest: string;
-      try {
-        digest = await computeSha256(video.uri);
-      } catch (error) {
-        if (!isCurrent()) return "cancelled";
-        // Isolate this asset and continue hashing the rest of the batch.
-        // The failure is tied to this scan generation and its media signature.
-        await saveVideoHashFailure(video, scanId, error);
-        continue;
-      }
-      if (!isCurrent()) return "cancelled";
-      // Database write failures are not mislabeled as unreadable media.
-      await saveVideoContentHash(video.id, digest, scanId);
-      processed += 1;
-      onProgress(processed);
+function buildVideoMetadataCandidateGroups(videos: VideoDuplicateItem[]): VideoMetadataCandidateGroup[] {
+  const groups = new Map<string, VideoMetadataCandidateGroup>();
+  const add = (key: string, reason: string, video: VideoDuplicateItem) => {
+    if (!key) return;
+    let group = groups.get(key);
+    if (!group) { group = { key, reason, videos: [] }; groups.set(key, group); }
+    if (!group.videos.some((item) => item.id === video.id)) group.videos.push(video);
+  };
+  const normalize = (filename: string) => {
+    const dot = filename.lastIndexOf('.');
+    const stem = (dot > 0 ? filename.slice(0, dot) : filename).toLocaleLowerCase().trim();
+    return stem.replace(/[ _-]*(copy|副本|\(\d+\)|-\d+)$/i, '').replace(/[ _-]+/g, ' ').trim();
+  };
+  for (const video of videos) {
+    if (video.fileSize > 0) add('size:' + video.fileSize, '文件大小相同', video);
+    const name = normalize(video.filename);
+    if (name.length >= 4) add('name:' + name, '文件名相近', video);
+    if (video.duration > 0 && video.width > 0 && video.height > 0) {
+      const seconds = Math.round(video.duration);
+      add('duration:' + video.width + 'x' + video.height + ':' + seconds, '时长和分辨率接近', video);
     }
   }
-  return "cancelled";
+  return Array.from(groups.values()).filter((group) => group.videos.length > 1)
+    .sort((a, b) => b.videos.length - a.videos.length);
 }
-
 export function useVideoLibrary() {
   const [permission, setPermission] = useState<"unknown" | "granted" | "limited" | "denied">("unknown");
   const [videos, setVideos] = useState<LocalVideoRecord[]>([]);
@@ -99,14 +83,38 @@ export function useVideoLibrary() {
   const [hashingCount, setHashingCount] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [duplicateGroups, setDuplicateGroups] = useState<VideoDuplicateGroup[]>([]);
+  const [candidateGroups, setCandidateGroups] = useState<VideoMetadataCandidateGroup[]>([]);
   const [activeScanId, setActiveScanId] = useState<string | null>(null);
   const scanRun = useRef(0);
   const recoveryReady = useRef(false);
   const duplicatePageRequests = useRef(new Set<string>());
 
+
+  const refreshPermission = useCallback(async () => {
+    const current = await MediaLibrary.getPermissionsAsync(false, ["video"]);
+    const next = !current.granted || current.accessPrivileges === "none"
+      ? "denied"
+      : current.accessPrivileges === "limited" ? "limited" : "granted";
+    setPermission(next);
+    return next;
+  }, []);
+
+  const requestPermission = useCallback(async () => {
+    const current = await MediaLibrary.getPermissionsAsync(false, ["video"]);
+    const response = current.granted && current.accessPrivileges !== "none"
+      ? current
+      : await MediaLibrary.requestPermissionsAsync(false, ["video"]);
+    const next = !response.granted || response.accessPrivileges === "none"
+      ? "denied"
+      : response.accessPrivileges === "limited" ? "limited" : "granted";
+    setPermission(next);
+    return next;
+  }, []);
+
   const refreshGroups = useCallback(async (scanId: string) => {
-    const groups = await getExactDuplicateVideoGroups(scanId);
+    const [groups, indexedVideos] = await Promise.all([getExactDuplicateVideoGroups(scanId), getVideoMetadataCandidates(scanId)]);
     setDuplicateGroups(groups);
+    setCandidateGroups(buildVideoMetadataCandidateGroups(indexedVideos));
   }, []);
 
   useEffect(() => {
@@ -129,48 +137,42 @@ export function useVideoLibrary() {
         }
       }
       if (pendingScanId && isCurrent()) {
+        // Previous app versions used this marker for whole-file SHA-256 work.
+        // The metadata-first workflow now treats an indexed generation as complete
+        // and exposes candidate groups for manual review instead of auto-hashing.
         await discardVideoScanBackup();
         const count = await getIndexedVideoCount(pendingScanId);
         if (!isCurrent()) return;
+        await setLastCompletedVideoScanId(pendingScanId);
+        await clearPendingVideoHashScanId(pendingScanId);
+        const [groups, indexedVideos] = await Promise.all([
+          getExactDuplicateVideoGroups(pendingScanId),
+          getVideoMetadataCandidates(pendingScanId)
+        ]);
+        if (!isCurrent()) return;
         setActiveScanId(pendingScanId);
+        setDuplicateGroups(groups);
+        setCandidateGroups(buildVideoMetadataCandidateGroups(indexedVideos));
         setTotalCount(count);
         setScannedCount(count);
         setScanning(false);
-        setHashing(true);
-        const result = await hashPendingVideos(
-          pendingScanId,
-          isCurrent,
-          (processed) => setHashingCount(processed)
-        );
-        if (!isCurrent()) return;
-        if (result === "complete") {
-          await setLastCompletedVideoScanId(pendingScanId);
-          await clearPendingVideoHashScanId(pendingScanId);
-          const groups = await getExactDuplicateVideoGroups(pendingScanId);
-          if (!isCurrent()) return;
-          setDuplicateGroups(groups);
-          setActiveScanId(pendingScanId);
-        } else if (result === "failed") {
-          setError("已恢复上次视频扫描，但部分文件仍无法计算哈希。保留待重试状态，请重新尝试扫描。");
-        } else if (result === "unavailable") {
-          setError("检测到未完成的视频哈希任务，但当前安装包未包含 SHA-256 原生模块。任务已保留，安装完整版本后可继续。");
-        }
         setHashing(false);
-        setScanComplete(result === "complete");
-        // The pending generation is durable even when some files need a later retry.
+        setScanComplete(true);
         startupRecoverySucceeded = true;
         return;
       }
 
       const scanId = await getLastCompletedVideoScanId();
       if (!scanId || !isCurrent()) return;
-      const [groups, count] = await Promise.all([
+      const [groups, count, indexedVideos] = await Promise.all([
         getExactDuplicateVideoGroups(scanId),
-        getIndexedVideoCount(scanId)
+        getIndexedVideoCount(scanId),
+        getVideoMetadataCandidates(scanId)
       ]);
       if (isCurrent()) {
         setActiveScanId(scanId);
         setDuplicateGroups(groups);
+        setCandidateGroups(buildVideoMetadataCandidateGroups(indexedVideos));
         setTotalCount(count);
         setScannedCount(count);
         setScanComplete(true);
@@ -346,32 +348,17 @@ export function useVideoLibrary() {
         if (response.accessPrivileges !== "limited" && !hasDetachedExternalVolumes()) {
           await removeStaleIndexedVideos(scanId);
         }
-        // Persist the fully indexed generation before hashing so a process death
-        // can resume the remaining candidates without re-enumerating the library.
+        // Metadata indexing is the completed first-stage workflow. Do not hash
+        // whole videos automatically: surface size/name/duration candidates for manual review.
         await setPendingVideoHashScanId(scanId);
         await discardVideoScanBackup();
         videoGenerationCheckpointed = true;
-        setHashing(true);
-        const hashResult = await hashPendingVideos(
-          scanId,
-          () => scanRun.current === runId,
-          (processed) => setHashingCount(processed)
-        );
-
         if (scanRun.current === runId) {
-          if (hashResult === "complete") {
-            await setLastCompletedVideoScanId(scanId);
-            await clearPendingVideoHashScanId(scanId);
-            setActiveScanId(scanId);
-          } else if (hashResult === "failed") {
-            setError("部分视频无法读取或计算哈希，未将其误判为完全重复。未完成任务已保存，重新打开应用或再次扫描可重试。");
-          } else if (hashResult === "unavailable") {
-            setError("当前安装包未包含本地 SHA-256 原生模块。视频索引已保存，哈希任务会保留待恢复状态。");
-          }
+          await setLastCompletedVideoScanId(scanId);
+          await clearPendingVideoHashScanId(scanId);
+          setActiveScanId(scanId);
           await refreshGroups(scanId);
-          if (hashResult === "complete" && scanRun.current === runId) {
-            videoVerificationCompleted = true;
-          }
+          if (scanRun.current === runId) videoVerificationCompleted = true;
         }
       }
     } catch (e) {
@@ -402,7 +389,10 @@ export function useVideoLibrary() {
 
   return {
     permission,
+    refreshPermission,
+    requestPermission,
     videos,
+    candidateGroups,
     totalCount,
     scannedCount,
     scanning,

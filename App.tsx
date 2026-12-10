@@ -594,7 +594,7 @@ function VideoDuplicateRow({video,selected,onToggle,showThumbnail}:{video:VideoD
   </Pressable>;
 }
 
-function VideoDuplicatePage({videoCount, scanComplete, groups, scanning, hashing, scannedCount, hashingCount, error, permission, showThumbnails, onScan, onCancel, onLoadMore}:{videoCount:number|null;scanComplete:boolean;groups:VideoDuplicateGroup[];scanning:boolean;hashing:boolean;scannedCount:number;hashingCount:number;error:string|null;permission:string;showThumbnails:boolean;onScan:()=>void;onCancel:()=>void;onLoadMore:(groupKey:string)=>Promise<void>}) {
+function VideoDuplicatePage({videoCount, scanComplete, groups, candidateGroups, scanning, hashing, scannedCount, hashingCount, error, permission, showThumbnails, onScan, onCancel, onRequestPermission, onLoadMore}:{videoCount:number|null;scanComplete:boolean;groups:VideoDuplicateGroup[];candidateGroups:{key:string;reason:string;videos:Array<{id:string;uri:string;filename:string;width:number;height:number;duration:number;fileSize:number}>}[];scanning:boolean;hashing:boolean;scannedCount:number;hashingCount:number;error:string|null;permission:string;showThumbnails:boolean;onScan:()=>void;onCancel:()=>void;onRequestPermission:()=>void;onLoadMore:(groupKey:string)=>Promise<void>}) {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [loadingMoreKey,setLoadingMoreKey] = useState<string|null>(null);
   useEffect(() => {
@@ -686,17 +686,42 @@ function VideoDuplicatePage({videoCount, scanComplete, groups, scanning, hashing
         </View>
       </View>
       <Pressable onPress={scanning||hashing?onCancel:onScan} style={styles.visualActionButton}>
-        <Text style={styles.visualActionText}>{scanning||hashing?"停止扫描":"扫描视频"}</Text>
+        <Text style={styles.visualActionText}>{scanning||hashing?"停止视频扫描":"开始视频扫描"}</Text>
       </Pressable>
-      {permission==="limited"?<Text style={styles.candidateFoot}>当前为部分视频访问权限，结果仅包含你授权的视频。</Text>:null}
+      <View style={{flexDirection:"row",gap:9,marginTop:9}}>
+        <Pressable onPress={onRequestPermission} style={[styles.visualActionButton,{flex:1,marginTop:0}]}>
+          <Text style={styles.visualActionText}>申请 / 刷新视频权限</Text>
+        </Pressable>
+        <Pressable onPress={()=>Linking.openSettings().catch(()=>Alert.alert("无法打开设置","请手动进入 Android 设置 → 应用 → PhotoMind → 权限 → 视频。"))} style={[styles.visualActionButton,{flex:1,marginTop:0}]}>
+          <Text style={styles.visualActionText}>打开视频权限设置</Text>
+        </Pressable>
+      </View>
+      <Text style={styles.candidateFoot}>视频权限独立于照片权限。照片已授权不代表视频已授权。</Text>
+      <Text style={styles.candidateFoot}>视频权限状态：{permission==="granted"?"已授权":permission==="limited"?"部分授权":permission==="denied"?"未授权":"尚未检查"}</Text>
+      {permission==="limited"?<Text style={styles.candidateFoot}>当前结果只包含系统允许访问的视频。</Text>:null}
       {error?<Text style={styles.errorNote}>{error}</Text>:null}
-      {permission==="denied" ? <Pressable onPress={()=>Linking.openSettings().catch(()=>Alert.alert("无法打开设置","请手动进入 Android 设置 → 应用 → PhotoMind → 权限，允许视频访问。"))} style={styles.visualActionButton}><Text style={styles.visualActionText}>打开系统设置 · 授权视频</Text></Pressable> : null}
-      {permission==="limited" ? <Text style={styles.candidateFoot}>当前仅能读取系统授权的视频；如需完整去重，请在系统设置中扩大视频访问范围。</Text> : null}
     </View>
     {selectedIds.length>0?<View style={styles.selectionBar}>
       <View style={{flex:1}}><Text style={styles.selectionTitle}>已选择 {selectedIds.length} 个视频</Text><Text style={styles.selectionHint}>Android 系统还会再次确认</Text></View>
       <Pressable onPress={confirmTrash} disabled={scanning||hashing} style={[styles.trashSelectionButton,(scanning||hashing)&&{opacity:0.45}]}><Text style={styles.trashSelectionText}>移入回收站</Text></Pressable>
       <Pressable onPress={()=>setSelectedIds([])} style={styles.clearSelection}><Text style={styles.clearSelectionText}>清空</Text></Pressable>
+    </View>:null}
+    {candidateGroups.length>0?<View style={styles.candidateCard}>
+      <View style={styles.candidateHeader}>
+        <View style={{flex:1}}><Text style={styles.candidateTitle}>待人工检查的视频候选</Text><Text style={styles.candidateMeta}>按文件大小、文件名、时长和分辨率初步分组；不是重复结论</Text></View>
+      </View>
+      {candidateGroups.map((group)=><View key={group.key} style={{paddingVertical:10,borderTopWidth:1,borderTopColor:c.line}}>
+        <Text style={styles.candidateTitle}>{group.reason} · {group.videos.length} 个候选</Text>
+        {group.videos.map((video)=><Pressable key={video.id} onPress={()=>Linking.openURL(video.uri).catch(()=>Alert.alert("无法打开视频","系统未能打开此视频，请在系统相册中手动查看。"))} style={styles.videoRow}>
+          <View style={styles.videoIcon}><Film size={20} color={c.brand}/></View>
+          <View style={{flex:1,minWidth:0}}>
+            <Text style={styles.videoName} numberOfLines={1}>{video.filename}</Text>
+            <Text style={styles.videoMeta}>{formatDuration(video.duration)} · {video.width} × {video.height}</Text>
+            <Text style={styles.videoMeta}>{formatBytes(video.fileSize)}</Text>
+          </View>
+          <Text style={styles.visualActionText}>打开</Text>
+        </Pressable>)}
+      </View>)}
     </View>:null}
     {groups.length>0?groups.map((group,groupIndex)=><View key={group.key} style={styles.candidateCard}>
       <View style={styles.candidateHeader}>
@@ -715,7 +740,7 @@ function VideoDuplicatePage({videoCount, scanComplete, groups, scanning, hashing
   </ScrollView>;
 }
 
-function SettingsPage({showRecentPhotos,showVideoThumbnails,onToggleRecentPhotos,onToggleVideoThumbnails,onScanPhotos,onScanVideos,onAnalyzeSimilarity}:{showRecentPhotos:boolean;showVideoThumbnails:boolean;onToggleRecentPhotos:(value:boolean)=>void;onToggleVideoThumbnails:(value:boolean)=>void;onScanPhotos:()=>void;onScanVideos:()=>void;onAnalyzeSimilarity:()=>void}) {
+function SettingsPage({showRecentPhotos,showVideoThumbnails,onToggleRecentPhotos,onToggleVideoThumbnails,onScanPhotos,onScanVideos,onOpenVideoSettings,onAnalyzeSimilarity}:{showRecentPhotos:boolean;showVideoThumbnails:boolean;onToggleRecentPhotos:(value:boolean)=>void;onToggleVideoThumbnails:(value:boolean)=>void;onScanPhotos:()=>void;onScanVideos:()=>void;onOpenVideoSettings:()=>void;onAnalyzeSimilarity:()=>void}) {
   const rows=[
     ["扫描范围","照片与视频分别扫描，互不混合。请使用下方快捷操作启动扫描。"],
     ["隐私保护","所有扫描、哈希和视觉分析均在本机完成，不上传媒体。"],
@@ -740,6 +765,7 @@ function SettingsPage({showRecentPhotos,showVideoThumbnails,onToggleRecentPhotos
     <View style={{marginTop:14}}>
       <ActionCard icon={<Images size={21} color={c.brand}/>} title="扫描照片" desc="读取照片并查找内容完全相同的文件" count="立即开始" color={c.brandSoft} onPress={onScanPhotos}/>
       <ActionCard icon={<Film size={21} color={c.brand}/>} title="扫描视频" desc="独立读取视频并查找完全重复文件" count="立即开始" color={c.mint} onPress={onScanVideos}/>
+      <ActionCard icon={<ShieldCheck size={21} color={c.brand}/>} title="视频权限设置" desc="单独打开系统视频访问权限，不与照片授权合并" count="打开设置" color={c.brandSoft} onPress={onOpenVideoSettings}/>
       <ActionCard icon={<Sparkles size={21} color={c.brand}/>} title="视觉相似分析" desc="手动分析画面接近的照片，不会自动删除" count="手动启动" color={c.brandSoft} onPress={onAnalyzeSimilarity}/>
     </View>
     <Text style={[styles.sectionTitle,{marginTop:18,marginBottom:12}]}>固定安全规则</Text>
@@ -779,7 +805,7 @@ export default function App() {
   return <SafeAreaView style={styles.safe} edges={["top","left","right"]}>
     <StatusBar barStyle="dark-content" backgroundColor={c.background}/>
     <View style={{flex:1}}>
-      {tab==="首页"?<Home navigate={setTab} onScanVideos={videoLibrary.scan} videoScanning={videoLibrary.scanning} photoCount={library.totalCount} videoCount={videoLibrary.totalCount} videoDuplicateGroupCount={videoLibrary.duplicateGroups.length} candidateGroupCount={library.candidateGroups.length} exactDuplicateGroupCount={library.exactDuplicateGroups.length} similarityGroupCount={library.similarityGroups.length} hashing={library.hashing} hashingCount={library.hashingCount} photos={library.photos} scanning={library.scanning} scannedCount={library.scannedCount} error={library.error} permission={library.permission} showRecentPhotos={showRecentPhotos} onScan={library.scan} onCancel={library.cancelScan}/>:tab==="重复照片"?<CategoryPage similar={false} candidateGroups={library.candidateGroups} exactDuplicateGroups={library.exactDuplicateGroups} burstGroups={[]} similarityGroups={[]} visualAnalyzing={false} visualProgress={0} visualError={null} onLoadMore={library.loadMoreSimilarityPhotos} onLoadMoreDuplicate={library.loadMoreDuplicatePhotos} onAnalyze={()=>{}} onCancelAnalyze={()=>{}} photoCount={library.totalCount} scanComplete={library.scanComplete} scanning={library.scanning} hashing={library.hashing} scannedCount={library.scannedCount} hashingCount={library.hashingCount} scanError={library.error} permission={library.permission} onScan={library.scan} onCancelScan={library.cancelScan}/>:tab==="相似照片"?<CategoryPage similar={true} candidateGroups={[]} exactDuplicateGroups={[]} burstGroups={[]} similarityGroups={library.similarityGroups} visualAnalyzing={library.visualAnalyzing} visualProgress={library.visualProgress} visualError={library.visualError} onLoadMore={library.loadMoreSimilarityPhotos} onLoadMoreDuplicate={library.loadMoreDuplicatePhotos} onAnalyze={library.analyzeVisualSimilarity} onCancelAnalyze={library.cancelVisualAnalysis} photoCount={library.totalCount} scanComplete={library.scanComplete} scanning={library.scanning} hashing={library.hashing} scannedCount={library.scannedCount} hashingCount={library.hashingCount} scanError={library.error} permission={library.permission} onScan={library.scan} onCancelScan={library.cancelScan}/>:tab==="重复视频"?<VideoDuplicatePage videoCount={videoLibrary.totalCount} scanComplete={videoLibrary.scanComplete} groups={videoLibrary.duplicateGroups} scanning={videoLibrary.scanning} hashing={videoLibrary.hashing} scannedCount={videoLibrary.scannedCount} hashingCount={videoLibrary.hashingCount} error={videoLibrary.error} permission={videoLibrary.permission} showThumbnails={showVideoThumbnails} onScan={videoLibrary.scan} onCancel={videoLibrary.cancelScan} onLoadMore={videoLibrary.loadMoreDuplicateVideos}/>:<SettingsPage showRecentPhotos={showRecentPhotos} showVideoThumbnails={showVideoThumbnails} onToggleRecentPhotos={(value)=>savePreference("home_recent_photos",value,setShowRecentPhotos)} onToggleVideoThumbnails={(value)=>savePreference("video_thumbnails",value,setShowVideoThumbnails)} onScanPhotos={()=>{setTab("重复照片");if(!library.scanning)library.scan();}} onScanVideos={()=>{setTab("重复视频");if(!videoLibrary.scanning)videoLibrary.scan();}} onAnalyzeSimilarity={()=>{setTab("相似照片");if(!library.visualAnalyzing)library.analyzeVisualSimilarity();}}/>}
+      {tab==="首页"?<Home navigate={setTab} onScanVideos={videoLibrary.scan} videoScanning={videoLibrary.scanning} photoCount={library.totalCount} videoCount={videoLibrary.totalCount} videoDuplicateGroupCount={videoLibrary.duplicateGroups.length} candidateGroupCount={library.candidateGroups.length} exactDuplicateGroupCount={library.exactDuplicateGroups.length} similarityGroupCount={library.similarityGroups.length} hashing={library.hashing} hashingCount={library.hashingCount} photos={library.photos} scanning={library.scanning} scannedCount={library.scannedCount} error={library.error} permission={library.permission} showRecentPhotos={showRecentPhotos} onScan={library.scan} onCancel={library.cancelScan}/>:tab==="重复照片"?<CategoryPage similar={false} candidateGroups={library.candidateGroups} exactDuplicateGroups={library.exactDuplicateGroups} burstGroups={[]} similarityGroups={[]} visualAnalyzing={false} visualProgress={0} visualError={null} onLoadMore={library.loadMoreSimilarityPhotos} onLoadMoreDuplicate={library.loadMoreDuplicatePhotos} onAnalyze={()=>{}} onCancelAnalyze={()=>{}} photoCount={library.totalCount} scanComplete={library.scanComplete} scanning={library.scanning} hashing={library.hashing} scannedCount={library.scannedCount} hashingCount={library.hashingCount} scanError={library.error} permission={library.permission} onScan={library.scan} onCancelScan={library.cancelScan}/>:tab==="相似照片"?<CategoryPage similar={true} candidateGroups={[]} exactDuplicateGroups={[]} burstGroups={[]} similarityGroups={library.similarityGroups} visualAnalyzing={library.visualAnalyzing} visualProgress={library.visualProgress} visualError={library.visualError} onLoadMore={library.loadMoreSimilarityPhotos} onLoadMoreDuplicate={library.loadMoreDuplicatePhotos} onAnalyze={library.analyzeVisualSimilarity} onCancelAnalyze={library.cancelVisualAnalysis} photoCount={library.totalCount} scanComplete={library.scanComplete} scanning={library.scanning} hashing={library.hashing} scannedCount={library.scannedCount} hashingCount={library.hashingCount} scanError={library.error} permission={library.permission} onScan={library.scan} onCancelScan={library.cancelScan}/>:tab==="重复视频"?<VideoDuplicatePage videoCount={videoLibrary.totalCount} scanComplete={videoLibrary.scanComplete} groups={videoLibrary.duplicateGroups} candidateGroups={videoLibrary.candidateGroups} scanning={videoLibrary.scanning} hashing={videoLibrary.hashing} scannedCount={videoLibrary.scannedCount} hashingCount={videoLibrary.hashingCount} error={videoLibrary.error} permission={videoLibrary.permission} showThumbnails={showVideoThumbnails} onScan={videoLibrary.scan} onCancel={videoLibrary.cancelScan} onRequestPermission={videoLibrary.requestPermission} onLoadMore={videoLibrary.loadMoreDuplicateVideos}/>:<SettingsPage showRecentPhotos={showRecentPhotos} showVideoThumbnails={showVideoThumbnails} onToggleRecentPhotos={(value)=>savePreference("home_recent_photos",value,setShowRecentPhotos)} onToggleVideoThumbnails={(value)=>savePreference("video_thumbnails",value,setShowVideoThumbnails)} onScanPhotos={()=>{setTab("重复照片");if(!library.scanning)library.scan();}} onScanVideos={()=>{setTab("重复视频");if(!videoLibrary.scanning)videoLibrary.scan();}} onOpenVideoSettings={()=>Linking.openSettings().catch(()=>Alert.alert("无法打开设置","请手动进入 Android 设置 → 应用 → PhotoMind → 权限 → 视频。"))} onAnalyzeSimilarity={()=>{setTab("相似照片");if(!library.visualAnalyzing)library.analyzeVisualSimilarity();}}/>}
     </View>
     <View style={styles.tabBar}>{tabs.map(t=><Pressable key={t.name} onPress={()=>setTab(t.name)} style={styles.tabItem}>
       <View style={[styles.tabIcon,tab===t.name&&styles.tabIconActive]}>{React.cloneElement(t.icon as React.ReactElement<{color?: string}>,{color:tab===t.name?c.brand:c.muted})}</View>
