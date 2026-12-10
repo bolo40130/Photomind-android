@@ -3,6 +3,7 @@ import * as MediaLibrary from "expo-media-library";
 import { File } from "expo-file-system";
 import {
   getExactDuplicateVideoGroups,
+  getVideoMetadataCandidates,
   getMoreDuplicateVideoItems,
   getIndexedVideoMetadata,
   getIndexedVideoCount,
@@ -21,7 +22,8 @@ import {
   saveVideoContentHash,
   setLastCompletedVideoScanId,
   type LocalVideoRecord,
-  type VideoDuplicateGroup
+  type VideoDuplicateGroup,
+  type VideoDuplicateItem
 } from "./photoDatabase";
 import { computeSha256, getVideoFileSize, hasDetachedExternalVolumes, isSha256Available } from "../modules/photo-features/src";
 import { recoverPendingTrashOperations } from "./trashRecovery";
@@ -126,14 +128,16 @@ export function useVideoLibrary() {
   const [hashingCount, setHashingCount] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [duplicateGroups, setDuplicateGroups] = useState<VideoDuplicateGroup[]>([]);
+  const [candidateGroups, setCandidateGroups] = useState<VideoMetadataCandidateGroup[]>([]);
   const [activeScanId, setActiveScanId] = useState<string | null>(null);
   const scanRun = useRef(0);
   const recoveryReady = useRef(false);
   const duplicatePageRequests = useRef(new Set<string>());
 
   const refreshGroups = useCallback(async (scanId: string) => {
-    const groups = await getExactDuplicateVideoGroups(scanId);
+    const [groups, indexedVideos] = await Promise.all([getExactDuplicateVideoGroups(scanId), getVideoMetadataCandidates(scanId)]);
     setDuplicateGroups(groups);
+    setCandidateGroups(buildVideoMetadataCandidateGroups(indexedVideos));
   }, []);
 
   useEffect(() => {
@@ -373,32 +377,17 @@ export function useVideoLibrary() {
         if (response.accessPrivileges !== "limited" && !hasDetachedExternalVolumes()) {
           await removeStaleIndexedVideos(scanId);
         }
-        // Persist the fully indexed generation before hashing so a process death
-        // can resume the remaining candidates without re-enumerating the library.
+        // Metadata indexing is the completed first-stage workflow. Do not hash
+        // whole videos automatically: surface size/name/duration candidates for manual review.
         await setPendingVideoHashScanId(scanId);
         await discardVideoScanBackup();
         videoGenerationCheckpointed = true;
-        setHashing(true);
-        const hashResult = await hashPendingVideos(
-          scanId,
-          () => scanRun.current === runId,
-          (processed) => setHashingCount(processed)
-        );
-
         if (scanRun.current === runId) {
-          if (hashResult === "complete") {
-            await setLastCompletedVideoScanId(scanId);
-            await clearPendingVideoHashScanId(scanId);
-            setActiveScanId(scanId);
-          } else if (hashResult === "failed") {
-            setError("部分视频无法读取或计算哈希，未将其误判为完全重复。未完成任务已保存，重新打开应用或再次扫描可重试。");
-          } else if (hashResult === "unavailable") {
-            setError("当前安装包未包含本地 SHA-256 原生模块。视频索引已保存，哈希任务会保留待恢复状态。");
-          }
+          await setLastCompletedVideoScanId(scanId);
+          await clearPendingVideoHashScanId(scanId);
+          setActiveScanId(scanId);
           await refreshGroups(scanId);
-          if (hashResult === "complete" && scanRun.current === runId) {
-            videoVerificationCompleted = true;
-          }
+          if (scanRun.current === runId) videoVerificationCompleted = true;
         }
       }
     } catch (e) {
@@ -430,6 +419,7 @@ export function useVideoLibrary() {
   return {
     permission,
     videos,
+    candidateGroups,
     totalCount,
     scannedCount,
     scanning,
