@@ -63,15 +63,15 @@ assert.match(app, /待人工检查的视频候选/);
 assert.match(app, /Linking\.openURL\(video\.uri\)/,
   "candidate rows must open a video for manual review");
 
-assert.match(app, /candidateGroups\\.flatMap\\(\\(group\\) => group\\.videos\\.map\\(\\(video\\) => video\\.id\\)\\)/,
+assert.match(app, /candidateGroups\.flatMap\(\(group\) => group\.videos\.map\(\(video\) => video\.id\)\)/,
   "metadata candidates must be explicitly selectable for manual cleanup");
-assert.match(app, /onPress=\\{\\(\\)=>toggle\\(video\\.id\\)\\}/,
+assert.match(app, /onPress=\{\(\)=>toggle\(video\.id\)\}/,
   "candidate selection must require an explicit user tap");
 assert.match(app, /includesUnverifiedCandidates/,
   "cleanup confirmation must distinguish metadata candidates from hash-confirmed duplicates");
 assert.match(app, /并未经过内容哈希验证/,
   "candidate cleanup must warn that metadata grouping is not proof of duplicate content");
-assert.match(app, /candidateGroups\\.map\\(\\(group\\) => group\\.videos\\)/,
+assert.match(app, /candidateGroups\.map\(\(group\) => group\.videos\)/,
   "cleanup must preserve at least one video in each metadata candidate group");
 
 console.log("Media runtime contracts passed: SQLite bindings, unknown-size hashing, explicit video permission, zoomable pairwise review, and human confirmation.");
