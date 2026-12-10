@@ -57,6 +57,7 @@ assert.match(videoHook, /const requestPermission = useCallback/,
   "video permission request must be available as a separate action");
 assert.match(app, /申请 \/ 刷新视频权限/);
 assert.match(app, /打开视频权限设置/);
+assert.match(app, /title="视频权限设置"/, "settings must expose a standalone video-permission shortcut");
 assert.match(app, /照片已授权不代表视频已授权/);
 assert.match(app, /待人工检查的视频候选/);
 assert.match(app, /Linking\.openURL\(video\.uri\)/,
