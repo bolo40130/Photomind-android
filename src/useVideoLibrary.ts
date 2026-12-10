@@ -58,7 +58,7 @@ function buildVideoMetadataCandidateGroups(videos: VideoDuplicateItem[]): VideoM
   const normalize = (filename: string) => {
     const dot = filename.lastIndexOf('.');
     const stem = (dot > 0 ? filename.slice(0, dot) : filename).toLocaleLowerCase().trim();
-    return stem.replace(/[ _-]*(copy|副本|\\(\\d+\\)|-\\d+)$/i, '').replace(/[ _-]+/g, ' ').trim();
+    return stem.replace(/[ _-]*(copy|副本|\(\d+\)|-\d+)$/i, '').replace(/[ _-]+/g, ' ').trim();
   };
   for (const video of videos) {
     if (video.fileSize > 0) add('size:' + video.fileSize, '文件大小相同', video);
