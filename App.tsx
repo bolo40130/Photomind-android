@@ -683,7 +683,7 @@ function VideoDuplicatePage({videoCount, scanComplete, groups, candidateGroups, 
     ]);
   };
   return <ScrollView contentContainerStyle={styles.content}>
-    <Header title="重复视频" subtitle="仅确认内容完全相同的视频 · 手动选择与系统二次确认"/>
+    <Header title="重复视频" subtitle="先按元数据筛选候选 · 打开视频人工检查后再处理"/>
     <View style={styles.visualAnalysisCard}>
       <View style={styles.visualAnalysisCopy}>
         <View style={styles.candidateIntroIcon}><Film size={20} color={c.brand}/></View>
@@ -709,7 +709,7 @@ function VideoDuplicatePage({videoCount, scanComplete, groups, candidateGroups, 
       {error?<Text style={styles.errorNote}>{error}</Text>:null}
     </View>
     {selectedIds.length>0?<View style={styles.selectionBar}>
-      <View style={{flex:1}}><Text style={styles.selectionTitle}>已选择 {selectedIds.length} 个视频</Text><Text style={styles.selectionHint}>Android 系统还会再次确认</Text></View>
+      <View style={{flex:1}}><Text style={styles.selectionTitle}>已选择 {selectedIds.length} 个视频</Text><Text style={styles.selectionHint}>候选不是重复结论；移入前需人工检查并通过系统确认</Text></View>
       <Pressable onPress={confirmTrash} disabled={scanning||hashing} style={[styles.trashSelectionButton,(scanning||hashing)&&{opacity:0.45}]}><Text style={styles.trashSelectionText}>移入回收站</Text></Pressable>
       <Pressable onPress={()=>setSelectedIds([])} style={styles.clearSelection}><Text style={styles.clearSelectionText}>清空</Text></Pressable>
     </View>:null}
@@ -745,10 +745,10 @@ function VideoDuplicatePage({videoCount, scanComplete, groups, candidateGroups, 
       <Text style={styles.candidateFoot}>只有你明确勾选的视频才会进入待处理列表。候选不是重复结论；请先逐个打开检查，并至少保留每组中的一份。</Text>
     </View>):<View style={styles.emptyPanel}>
       <View style={styles.emptyArt}><Film size={42} color={c.brand}/></View>
-      <Text style={styles.emptyTitle}>{scanning||hashing?"正在扫描视频":videoCount===null?"尚未扫描视频":videoCount===0?"没有可访问的视频":scanComplete?"扫描完成，暂未发现完全重复视频":"上次扫描尚未完成，可重新扫描"}</Text>
-      <Text style={styles.emptyDesc}>{videoCount===0?"当前授权范围内没有可读取的视频。":"只有文件大小相同的视频才会进入 SHA-256 校验；只有内容哈希完全一致才会显示在这里。"}</Text>
+      <Text style={styles.emptyTitle}>{scanning||hashing?"正在扫描视频":videoCount===null?"尚未扫描视频":videoCount===0?"没有可访问的视频":scanComplete?"扫描完成，暂未发现明显候选":"上次扫描尚未完成，可重新扫描"}</Text>
+      <Text style={styles.emptyDesc}>{videoCount===0?"当前授权范围内没有可读取的视频。":"当前以文件大小、文件名、时长和分辨率筛选候选。候选只是人工检查线索，不代表内容相同。"}</Text>
     </View>}
-    <View style={styles.infoCard}><ShieldCheck size={18} color={c.mintInk}/><Text style={styles.infoText}>视频扫描、索引和哈希校验均在本机进行。视频使用独立索引，不会混入照片扫描。仅在你选择并确认后，才会请求 Android 系统回收站。</Text></View>
+    <View style={styles.infoCard}><ShieldCheck size={18} color={c.mintInk}/><Text style={styles.infoText}>视频扫描和元数据索引均在本机进行，且与照片扫描分开。候选不会自动认定重复或删除；只有你人工检查、明确选择并确认后，才会请求 Android 系统回收站。</Text></View>
   </ScrollView>;
 }
 
