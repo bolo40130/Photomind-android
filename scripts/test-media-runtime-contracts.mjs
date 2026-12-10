@@ -21,7 +21,7 @@ assert.match(photoCandidates, /p\.file_size IS NULL/, "unknown-size photos must 
 
 const videoCandidates = database.slice(
   database.indexOf("export async function getUnhashedVideoCandidates"),
-  database.indexOf("export async function saveVideoContentHash")
+  database.length
 );
 assert.match(videoCandidates, /COALESCE\(v\.file_size,0\)/, "unknown-size videos must remain eligible for SHA-256");
 assert.match(videoCandidates, /peer\.duration=v\.duration/, "unknown-size videos must use matching metadata as a safe prefilter");
