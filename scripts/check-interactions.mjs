@@ -68,7 +68,7 @@ for (const required of [
   "const eligibleIds = new Set([",
   "exactDuplicateGroups.flatMap((group) => group.photos.map((photo) => photo.id))",
   "similarityGroups.flatMap((group) => group.photoIds)",
-  "const eligibleIds = new Set(groups.flatMap((group) => group.videos.map((video) => video.id)));",
+  "...candidateGroups.flatMap((group) => group.videos.map((video) => video.id))",
   "selectedIds.some((id) => !eligibleIds.has(id))"
 ]) {
   if (!sourceText.includes(required)) failures.push("Trash selection must be limited to confirmed duplicates or manually reviewed similarity candidates: " + required);

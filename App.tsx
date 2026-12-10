@@ -607,18 +607,20 @@ function VideoDuplicatePage({videoCount, scanComplete, groups, candidateGroups, 
       return;
     }
     if (selectedIds.length === 0) return;
-    const eligibleIds = new Set(groups.flatMap((group) => group.videos.map((video) => video.id)));
+    const eligibleIds = new Set([
+      ...groups.flatMap((group) => group.videos.map((video) => video.id)),
+      ...candidateGroups.flatMap((group) => group.videos.map((video) => video.id))
+    ]);
     if (selectedIds.some((id) => !eligibleIds.has(id))) {
       setSelectedIds([]);
-      Alert.alert("选择已过期", "扫描结果已变化，之前的选择已清空。请重新选择当前已确认重复组中的视频。");
+      Alert.alert("选择已过期", "扫描结果已变化，之前的选择已清空。请重新选择当前视频候选或已确认重复组中的项目。");
       return;
     }
     const selected = new Set(selectedIds);
-    const wouldRemoveEveryCopy = groups.some((group) =>
-      group.videos.length === group.totalCount
-      && group.totalCount > 1
-      && group.videos.every((video) => selected.has(video.id))
-    );
+    const wouldRemoveEveryCopy = [
+      ...groups.map((group) => group.videos),
+      ...candidateGroups.map((group) => group.videos)
+    ].some((items) => items.length > 1 && items.every((video) => selected.has(video.id)));
     if (wouldRemoveEveryCopy) {
       Alert.alert("请至少保留一份","你选中了某个重复组里的全部视频。请至少取消选择一个视频，避免把所有副本都移入回收站。");
       return;
@@ -627,7 +629,12 @@ function VideoDuplicatePage({videoCount, scanComplete, groups, candidateGroups, 
       Alert.alert("当前系统暂不支持","安全移入系统回收站需要 Android 11 或更高版本。本应用不会改用永久删除。");
       return;
     }
-    Alert.alert("移入系统回收站",`确定将选中的 ${selectedIds.length} 个视频移入系统回收站？Android 系统还会显示一次确认窗口。`,[
+    const includesUnverifiedCandidates = candidateGroups.some((group) =>
+      group.videos.some((video) => selected.has(video.id))
+    );
+    Alert.alert("移入系统回收站",includesUnverifiedCandidates
+      ? `你选择了 ${selectedIds.length} 个视频，其中可能包含仅按元数据筛出的候选。请确认已逐个打开并人工检查；这些候选并未经过内容哈希验证。继续后 Android 系统还会再次确认。`
+      : `确定将选中的 ${selectedIds.length} 个已确认重复视频移入系统回收站？Android 系统还会显示一次确认窗口。`,[
       {text:"再检查一下",style:"cancel"},
       {text:"继续",style:"destructive",onPress:async()=>{
         try {
@@ -676,7 +683,7 @@ function VideoDuplicatePage({videoCount, scanComplete, groups, candidateGroups, 
     ]);
   };
   return <ScrollView contentContainerStyle={styles.content}>
-    <Header title="重复视频" subtitle="仅确认内容完全相同的视频 · 手动选择与系统二次确认"/>
+    <Header title="重复视频" subtitle="先按元数据筛选候选 · 打开视频人工检查后再处理"/>
     <View style={styles.visualAnalysisCard}>
       <View style={styles.visualAnalysisCopy}>
         <View style={styles.candidateIntroIcon}><Film size={20} color={c.brand}/></View>
@@ -702,7 +709,7 @@ function VideoDuplicatePage({videoCount, scanComplete, groups, candidateGroups, 
       {error?<Text style={styles.errorNote}>{error}</Text>:null}
     </View>
     {selectedIds.length>0?<View style={styles.selectionBar}>
-      <View style={{flex:1}}><Text style={styles.selectionTitle}>已选择 {selectedIds.length} 个视频</Text><Text style={styles.selectionHint}>Android 系统还会再次确认</Text></View>
+      <View style={{flex:1}}><Text style={styles.selectionTitle}>已选择 {selectedIds.length} 个视频</Text><Text style={styles.selectionHint}>候选不是重复结论；移入前需人工检查并通过系统确认</Text></View>
       <Pressable onPress={confirmTrash} disabled={scanning||hashing} style={[styles.trashSelectionButton,(scanning||hashing)&&{opacity:0.45}]}><Text style={styles.trashSelectionText}>移入回收站</Text></Pressable>
       <Pressable onPress={()=>setSelectedIds([])} style={styles.clearSelection}><Text style={styles.clearSelectionText}>清空</Text></Pressable>
     </View>:null}
@@ -712,15 +719,20 @@ function VideoDuplicatePage({videoCount, scanComplete, groups, candidateGroups, 
       </View>
       {candidateGroups.map((group)=><View key={group.key} style={{paddingVertical:10,borderTopWidth:1,borderTopColor:c.line}}>
         <Text style={styles.candidateTitle}>{group.reason} · {group.videos.length} 个候选</Text>
-        {group.videos.map((video)=><Pressable key={video.id} onPress={()=>Linking.openURL(video.uri).catch(()=>Alert.alert("无法打开视频","系统未能打开此视频，请在系统相册中手动查看。"))} style={styles.videoRow}>
+        {group.videos.map((video)=><View key={video.id} style={styles.videoRow}>
           <View style={styles.videoIcon}><Film size={20} color={c.brand}/></View>
           <View style={{flex:1,minWidth:0}}>
             <Text style={styles.videoName} numberOfLines={1}>{video.filename}</Text>
             <Text style={styles.videoMeta}>{formatDuration(video.duration)} · {video.width} × {video.height}</Text>
             <Text style={styles.videoMeta}>{formatBytes(video.fileSize)}</Text>
+            <Pressable onPress={()=>Linking.openURL(video.uri).catch(()=>Alert.alert("无法打开视频","系统未能打开此视频，请在系统相册中手动查看。"))} style={{alignSelf:"flex-start",paddingTop:7}}>
+              <Text style={styles.visualActionText}>打开视频检查</Text>
+            </Pressable>
           </View>
-          <Text style={styles.visualActionText}>打开</Text>
-        </Pressable>)}
+          <Pressable onPress={()=>toggle(video.id)} style={[styles.videoSelect,selectedIds.includes(video.id)&&styles.videoSelectActive]}>
+            {selectedIds.includes(video.id)?<CheckCircle2 size={18} color="#FFFFFF"/>:null}
+          </Pressable>
+        </View>)}
       </View>)}
     </View>:null}
     {groups.length>0?groups.map((group,groupIndex)=><View key={group.key} style={styles.candidateCard}>
@@ -730,13 +742,13 @@ function VideoDuplicatePage({videoCount, scanComplete, groups, candidateGroups, 
       </View>
       {group.videos.map((video,videoIndex)=><VideoDuplicateRow key={video.id} video={video} showThumbnail={showThumbnails&&groupIndex<24&&videoIndex===0} selected={selectedIds.includes(video.id)} onToggle={()=>toggle(video.id)}/>) }
       {group.videos.length<group.totalCount?<Pressable disabled={loadingMoreKey===group.key} onPress={async()=>{setLoadingMoreKey(group.key);try{await onLoadMore(group.key);}catch{Alert.alert("暂时无法加载","读取更多重复视频失败，请稍后重试。");}finally{setLoadingMoreKey(null);}}} style={[styles.visualActionButton,loadingMoreKey===group.key&&{opacity:0.55}]}><Text style={styles.visualActionText}>{loadingMoreKey===group.key?"正在加载…":`加载更多视频（剩余 ${group.totalCount-group.videos.length} 个）`}</Text></Pressable>:null}
-      <Text style={styles.candidateFoot}>点击选择需要移入回收站的视频；不会自动保留或删除某一份。</Text>
+      <Text style={styles.candidateFoot}>只有你明确勾选的视频才会进入待处理列表。候选不是重复结论；请先逐个打开检查，并至少保留每组中的一份。</Text>
     </View>):<View style={styles.emptyPanel}>
       <View style={styles.emptyArt}><Film size={42} color={c.brand}/></View>
-      <Text style={styles.emptyTitle}>{scanning||hashing?"正在扫描视频":videoCount===null?"尚未扫描视频":videoCount===0?"没有可访问的视频":scanComplete?"扫描完成，暂未发现完全重复视频":"上次扫描尚未完成，可重新扫描"}</Text>
-      <Text style={styles.emptyDesc}>{videoCount===0?"当前授权范围内没有可读取的视频。":"只有文件大小相同的视频才会进入 SHA-256 校验；只有内容哈希完全一致才会显示在这里。"}</Text>
+      <Text style={styles.emptyTitle}>{scanning||hashing?"正在扫描视频":videoCount===null?"尚未扫描视频":videoCount===0?"没有可访问的视频":scanComplete?"扫描完成，暂未发现明显候选":"上次扫描尚未完成，可重新扫描"}</Text>
+      <Text style={styles.emptyDesc}>{videoCount===0?"当前授权范围内没有可读取的视频。":"当前以文件大小、文件名、时长和分辨率筛选候选。候选只是人工检查线索，不代表内容相同。"}</Text>
     </View>}
-    <View style={styles.infoCard}><ShieldCheck size={18} color={c.mintInk}/><Text style={styles.infoText}>视频扫描、索引和哈希校验均在本机进行。视频使用独立索引，不会混入照片扫描。仅在你选择并确认后，才会请求 Android 系统回收站。</Text></View>
+    <View style={styles.infoCard}><ShieldCheck size={18} color={c.mintInk}/><Text style={styles.infoText}>视频扫描和元数据索引均在本机进行，且与照片扫描分开。候选不会自动认定重复或删除；只有你人工检查、明确选择并确认后，才会请求 Android 系统回收站。</Text></View>
   </ScrollView>;
 }
 
