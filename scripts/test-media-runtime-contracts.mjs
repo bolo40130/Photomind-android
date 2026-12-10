@@ -37,6 +37,31 @@ assert.match(app, /onConfirmTrash=\{confirmTrash\}/);
 assert.match(app, /\.\.\.\(similar \? similarityGroups\.flatMap\(\(group\) => group\.photoIds\) : \[\]\)/);
 assert.match(app, /只有你明确标记的照片才会进入待删除列表/);
 
+
+const metadataCandidates = database.slice(
+  database.indexOf("export async function getVideoMetadataCandidates"),
+  database.indexOf("export async function saveVideoContentHash")
+);
+assert.match(metadataCandidates, /FROM videos WHERE last_seen_scan_id=\?/,
+  "manual video candidates must come from the independent video index");
+assert.match(videoHook, /buildVideoMetadataCandidateGroups/,
+  "video scan must group metadata candidates for human review");
+assert.match(videoHook, /文件大小相同/);
+assert.match(videoHook, /文件名相近/);
+assert.match(videoHook, /时长和分辨率接近/);
+assert.doesNotMatch(videoHook, /hashPendingVideos/,
+  "video scanning must not automatically hash entire video files");
+assert.match(videoHook, /requestPermissionsAsync\(false, \["video"\]\)/,
+  "video permission request must explicitly target video media");
+assert.match(videoHook, /const requestPermission = useCallback/,
+  "video permission request must be available as a separate action");
+assert.match(app, /申请 \/ 刷新视频权限/);
+assert.match(app, /打开视频权限设置/);
+assert.match(app, /照片已授权不代表视频已授权/);
+assert.match(app, /待人工检查的视频候选/);
+assert.match(app, /Linking\.openURL\(video\.uri\)/,
+  "candidate rows must open a video for manual review");
+
 console.log("Media runtime contracts passed: SQLite bindings, unknown-size hashing, explicit video permission, zoomable pairwise review, and human confirmation.");
 
 assert.match(videoHook, /response\.accessPrivileges === "none"/, "video permission must reject a none access privilege");
