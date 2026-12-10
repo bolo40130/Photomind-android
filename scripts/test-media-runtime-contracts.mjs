@@ -40,7 +40,7 @@ assert.match(app, /只有你明确标记的照片才会进入待删除列表/);
 
 const metadataCandidates = database.slice(
   database.indexOf("export async function getVideoMetadataCandidates"),
-  database.indexOf("export async function saveVideoContentHash")
+  database.length
 );
 assert.match(metadataCandidates, /FROM videos WHERE last_seen_scan_id=\?/,
   "manual video candidates must come from the independent video index");
