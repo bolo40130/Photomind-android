@@ -48,6 +48,33 @@ async function mapWithConcurrency<T, R>(
   return results;
 }
 
+type VideoMetadataCandidateGroup = { key: string; reason: string; videos: VideoDuplicateItem[] };
+
+function buildVideoMetadataCandidateGroups(videos: VideoDuplicateItem[]): VideoMetadataCandidateGroup[] {
+  const groups = new Map<string, VideoMetadataCandidateGroup>();
+  const add = (key: string, reason: string, video: VideoDuplicateItem) => {
+    if (!key) return;
+    let group = groups.get(key);
+    if (!group) { group = { key, reason, videos: [] }; groups.set(key, group); }
+    if (!group.videos.some((item) => item.id === video.id)) group.videos.push(video);
+  };
+  const normalize = (filename: string) => {
+    const dot = filename.lastIndexOf('.');
+    const stem = (dot > 0 ? filename.slice(0, dot) : filename).toLocaleLowerCase().trim();
+    return stem.replace(/[ _-]*(copy|副本|\\(\\d+\\)|-\\d+)$/i, '').replace(/[ _-]+/g, ' ').trim();
+  };
+  for (const video of videos) {
+    if (video.fileSize > 0) add('size:' + video.fileSize, '文件大小相同', video);
+    const name = normalize(video.filename);
+    if (name.length >= 4) add('name:' + name, '文件名相近', video);
+    if (video.duration > 0 && video.width > 0 && video.height > 0) {
+      const seconds = Math.round(video.duration);
+      add('duration:' + video.width + 'x' + video.height + ':' + seconds, '时长和分辨率接近', video);
+    }
+  }
+  return Array.from(groups.values()).filter((group) => group.videos.length > 1)
+    .sort((a, b) => b.videos.length - a.videos.length);
+}
 type VideoHashResult = "complete" | "failed" | "unavailable" | "cancelled";
 
 async function hashPendingVideos(
