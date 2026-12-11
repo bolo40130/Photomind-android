@@ -232,21 +232,23 @@ export function usePhotoLibrary() {
       if (scanRun.current !== runId) return;
       // Request both media types together so Android 14+ shows one consistent
       // permission flow instead of leaving video access silently unrequested.
-      const current = await MediaLibrary.getPermissionsAsync(false, ["photo", "video"]);
-      let response = current;
-      if (!current.granted && current.accessPrivileges !== "limited") {
-        response = await MediaLibrary.requestPermissionsAsync(false, ["photo", "video"]);
+      let response = await MediaLibrary.getPermissionsAsync(false, ["photo"]);
+      let photoPermission = await getMediaPermissionStatus("photo");
+      if (photoPermission === "denied" && !response.granted && response.accessPrivileges !== "limited") {
+        await MediaLibrary.requestPermissionsAsync(false, ["photo", "video"]);
+        response = await MediaLibrary.getPermissionsAsync(false, ["photo"]);
+        photoPermission = await getMediaPermissionStatus("photo");
       }
       if (scanRun.current !== runId) return;
-      const photoPermission = await getMediaPermissionStatus("photo");
-      const hasPhotoAccess = photoPermission !== "denied" || response.accessPrivileges === "limited";
+      const hasPhotoAccess = photoPermission !== "denied" ||
+        response.granted || response.accessPrivileges === "limited";
       if (!hasPhotoAccess) {
         setPermission("denied");
         setError("需要照片访问权限才能读取相册。请在系统弹窗中允许照片访问。");
         return;
       }
 
-      setPermission(photoPermission === "limited" || (photoPermission === "denied" && response.accessPrivileges === "limited") ? "limited" : "granted");
+      setPermission(response.accessPrivileges === "limited" || photoPermission === "limited" ? "limited" : "granted");
 
       const interrupted = await getInterruptedScan();
       if (scanRun.current !== runId) return;
