@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import * as MediaLibrary from "expo-media-library";
 import { File } from "expo-file-system";
 import {
+  getAppSettingText,
+  setAppSettingText,
   getExactDuplicateVideoGroups,
   getVideoMetadataCandidates,
   getMoreDuplicateVideoItems,
@@ -21,11 +23,14 @@ import {
   type VideoDuplicateGroup,
   type VideoDuplicateItem
 } from "./photoDatabase";
-import { getVideoFileSize, hasDetachedExternalVolumes } from "../modules/photo-features/src";
+import { getMediaPermissionStatus, getVideoFileSize, hasDetachedExternalVolumes } from "../modules/photo-features/src";
 import { recoverPendingTrashOperations } from "./trashRecovery";
 
 const PAGE_SIZE = 80;
 const VIDEO_METADATA_CONCURRENCY = 4;
+
+type VideoFolder = { id: string; title: string; videoCount: number };
+type VideoFolderMode = "all" | "include" | "exclude";
 
 async function mapWithConcurrency<T, R>(
   items: T[],
@@ -84,6 +89,9 @@ export function useVideoLibrary() {
   const [error, setError] = useState<string | null>(null);
   const [duplicateGroups, setDuplicateGroups] = useState<VideoDuplicateGroup[]>([]);
   const [candidateGroups, setCandidateGroups] = useState<VideoMetadataCandidateGroup[]>([]);
+  const [folders, setFolders] = useState<VideoFolder[]>([]);
+  const [folderMode, setFolderModeState] = useState<VideoFolderMode>("all");
+  const [selectedFolderIds, setSelectedFolderIds] = useState<string[]>([]);
   const [activeScanId, setActiveScanId] = useState<string | null>(null);
   const scanRun = useRef(0);
   const recoveryReady = useRef(false);
@@ -91,25 +99,89 @@ export function useVideoLibrary() {
 
 
   const refreshPermission = useCallback(async () => {
-    const current = await MediaLibrary.getPermissionsAsync(false, ["video"]);
-    const next = !current.granted || current.accessPrivileges === "none"
-      ? "denied"
-      : current.accessPrivileges === "limited" ? "limited" : "granted";
+    const [current, nativeStatus] = await Promise.all([
+      MediaLibrary.getPermissionsAsync(false, ["photo", "video"]),
+      getMediaPermissionStatus("video")
+    ]);
+    const next = nativeStatus === "granted" ? "granted"
+      : nativeStatus === "limited" || current.accessPrivileges === "limited" ? "limited" : "denied";
     setPermission(next);
     return next;
   }, []);
 
-  const requestPermission = useCallback(async () => {
-    const current = await MediaLibrary.getPermissionsAsync(false, ["video"]);
-    const response = current.granted && current.accessPrivileges !== "none"
-      ? current
-      : await MediaLibrary.requestPermissionsAsync(false, ["video"]);
-    const next = !response.granted || response.accessPrivileges === "none"
-      ? "denied"
-      : response.accessPrivileges === "limited" ? "limited" : "granted";
-    setPermission(next);
-    return next;
+  const refreshFolders = useCallback(async () => {
+    const albums = await MediaLibrary.getAlbumsAsync({ includeSmartAlbums: false });
+    const results = await Promise.all(albums.map(async (album) => {
+      const page = await MediaLibrary.getAssetsAsync({
+        first: 1,
+        mediaType: ["video"],
+        album: album.id
+      });
+      return page.totalCount > 0
+        ? { id: album.id, title: album.title, videoCount: page.totalCount }
+        : null;
+    }));
+    const available = results.filter((item): item is VideoFolder => item !== null)
+      .sort((a, b) => a.title.localeCompare(b.title));
+    setFolders(available);
+    return available;
   }, []);
+
+  const persistFolderPreferences = useCallback(async (mode: VideoFolderMode, ids: string[]) => {
+    setFolderModeState(mode);
+    setSelectedFolderIds(ids);
+    await setAppSettingText("video_folder_filter", JSON.stringify({ mode, ids }));
+  }, []);
+
+  const setFolderMode = useCallback(async (mode: VideoFolderMode) => {
+    await persistFolderPreferences(mode, selectedFolderIds);
+  }, [persistFolderPreferences, selectedFolderIds]);
+
+  const toggleFolder = useCallback(async (id: string) => {
+    const next = selectedFolderIds.includes(id)
+      ? selectedFolderIds.filter((item) => item !== id)
+      : selectedFolderIds.concat(id);
+    await persistFolderPreferences(folderMode, next);
+  }, [folderMode, persistFolderPreferences, selectedFolderIds]);
+
+  const requestPermission = useCallback(async () => {
+    const [current, nativeStatus] = await Promise.all([
+      MediaLibrary.getPermissionsAsync(false, ["photo", "video"]),
+      getMediaPermissionStatus("video")
+    ]);
+    let response = current;
+    if (nativeStatus === "denied" && current.accessPrivileges !== "limited") {
+      response = await MediaLibrary.requestPermissionsAsync(false, ["photo", "video"]);
+    }
+    const refreshedStatus = await getMediaPermissionStatus("video");
+    const next = refreshedStatus === "granted" ? "granted"
+      : refreshedStatus === "limited" || response.accessPrivileges === "limited" ? "limited" : "denied";
+    setPermission(next);
+    if (next !== "denied") {
+      try { await refreshFolders(); } catch { /* folder list can be refreshed from its own action */ }
+    }
+    return next;
+  }, [refreshFolders]);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const saved = await getAppSettingText("video_folder_filter");
+        if (saved) {
+          const parsed = JSON.parse(saved) as { mode?: VideoFolderMode; ids?: string[] };
+          if (active && ["all", "include", "exclude"].includes(parsed.mode ?? "") && Array.isArray(parsed.ids)) {
+            setFolderModeState(parsed.mode as VideoFolderMode);
+            setSelectedFolderIds(parsed.ids.filter((id) => typeof id === "string"));
+          }
+        }
+        if (active) await refreshFolders();
+      } catch {
+        // Permission may not yet be granted; the folder panel exposes a refresh action.
+      }
+    })();
+    return () => { active = false; };
+  }, [refreshFolders]);
 
   const refreshGroups = useCallback(async (scanId: string) => {
     const [groups, indexedVideos] = await Promise.all([getExactDuplicateVideoGroups(scanId), getVideoMetadataCandidates(scanId)]);
@@ -250,41 +322,68 @@ export function useVideoLibrary() {
       // a partially written scan instead of mistaking it for a completed one.
       if (scanRun.current !== runId) return;
 
-      const current = await MediaLibrary.getPermissionsAsync(false, ["video"]);
+      const current = await MediaLibrary.getPermissionsAsync(false, ["photo", "video"]);
       let response = current;
-      // Android 14+ can report limited photo access even when video access is
-      // not granted. A photo-only limited grant must never be treated as video permission.
-      if (!current.granted) {
-        response = await MediaLibrary.requestPermissionsAsync(false, ["video"]);
+      let videoPermission = await getMediaPermissionStatus("video");
+      if (videoPermission === "denied" && current.accessPrivileges !== "limited") {
+        response = await MediaLibrary.requestPermissionsAsync(false, ["photo", "video"]);
+        videoPermission = await getMediaPermissionStatus("video");
       }
       if (scanRun.current !== runId) return;
-      if (!response.granted || response.accessPrivileges === "none") {
+      if (videoPermission === "denied" && response.accessPrivileges !== "limited") {
         setPermission("denied");
         setError(response.canAskAgain
-          ? "尚未获得视频访问权限。请在系统弹窗中允许 PhotoMind 访问视频；如果弹窗没有出现，请打开系统设置单独授权“视频”。"
-          : "系统当前未授予视频访问权限。请打开 Android 设置 → 应用 → PhotoMind → 权限，允许“视频”访问（不要只选择照片），返回后重新扫描。");
+          ? "尚未获得视频访问权限。请在系统弹窗中同时允许照片和视频访问。"
+          : "系统未授予视频访问权限。请打开 Android 设置 → 应用 → PhotoMind → 权限，检查“视频”访问。");
         return;
       }
-      // Android 14+ may grant access only to user-selected media. Keep that
-      // state visible instead of presenting the scan as full-library access.
-      setPermission(response.accessPrivileges === "limited" ? "limited" : "granted");
+      const isLimitedVideoAccess = videoPermission === "limited";
+      setPermission(isLimitedVideoAccess ? "limited" : "granted");
+      try { await refreshFolders(); } catch { /* the current scan can still use the system-wide video query */ }
 
+      const scopeIsAll = folderMode === "all";
+      const chosenFolderIds = folderMode === "include"
+        ? selectedFolderIds
+        : folderMode === "exclude"
+          ? folders.map((folder) => folder.id).filter((id) => !selectedFolderIds.includes(id))
+          : [];
+      if (!scopeIsAll && chosenFolderIds.length === 0) {
+        setError(folderMode === "include"
+          ? "请至少选择一个要分析的视频文件夹，或切换为“全部视频”。"
+          : "没有可扫描的文件夹，请刷新文件夹列表或切换为“全部视频”。");
+        return;
+      }
+      const scanAlbums: Array<string | null> = scopeIsAll ? [null] : chosenFolderIds;
+      const plannedCount = scopeIsAll ? null : folders
+        .filter((folder) => chosenFolderIds.includes(folder.id))
+        .reduce((sum, folder) => sum + folder.videoCount, 0);
+      setTotalCount(plannedCount);
+      let albumIndex = 0;
       let cursor: string | undefined;
-      let hasNextPage = true;
+      let hasNextPage = scanAlbums.length > 0;
       let count = 0;
+      const seenAssetKeys = new Set<string>();
       let indexWarningShown = false;
       while (hasNextPage && scanRun.current === runId) {
+        const albumId = scanAlbums[albumIndex];
         const page = await MediaLibrary.getAssetsAsync({
           first: PAGE_SIZE,
           after: cursor,
           mediaType: ["video"],
+          ...(albumId ? { album: albumId } : {}),
           sortBy: [[MediaLibrary.SortBy.creationTime, false]]
         });
         if (scanRun.current !== runId) break;
+        const pageAssets = page.assets.filter((asset) => {
+          const key = `${asset.id}::${asset.uri}`;
+          if (seenAssetKeys.has(key)) return false;
+          seenAssetKeys.add(key);
+          return true;
+        });
 
-        const indexedRows = await getIndexedVideoMetadata(page.assets.map((asset) => `${asset.id}::${asset.uri}`));
+        const indexedRows = await getIndexedVideoMetadata(pageAssets.map((asset) => `${asset.id}::${asset.uri}`));
         const indexedById = new Map(indexedRows.map((row) => [row.id, row]));
-        const batch: LocalVideoRecord[] = await mapWithConcurrency(page.assets, VIDEO_METADATA_CONCURRENCY, async (asset) => {
+        const batch: LocalVideoRecord[] = await mapWithConcurrency(pageAssets, VIDEO_METADATA_CONCURRENCY, async (asset) => {
           const known = indexedById.get(`${asset.id}::${asset.uri}`);
           const duration = Math.max(0, asset.duration || 0);
           const unchanged = known !== undefined
@@ -339,13 +438,18 @@ export function useVideoLibrary() {
         count += batch.length;
         setScannedCount(count);
         setTotalCount(page.totalCount);
-        cursor = page.endCursor;
-        hasNextPage = page.hasNextPage && batch.length > 0;
+        if (page.hasNextPage && page.assets.length > 0) {
+          cursor = page.endCursor;
+        } else {
+          albumIndex += 1;
+          cursor = undefined;
+        }
+        hasNextPage = albumIndex < scanAlbums.length;
       }
 
       if (scanRun.current === runId && !hasNextPage && !indexWarningShown) {
         // Limited-library access must never purge records the user did not expose.
-        if (response.accessPrivileges !== "limited" && !hasDetachedExternalVolumes()) {
+        if (scopeIsAll && !isLimitedVideoAccess && !hasDetachedExternalVolumes()) {
           await removeStaleIndexedVideos(scanId);
         }
         // Metadata indexing is the completed first-stage workflow. Do not hash
@@ -385,12 +489,18 @@ export function useVideoLibrary() {
       // If rollback failed, fail closed: only startup recovery may unlock another scan.
       recoveryReady.current = recoverySucceeded;
     }
-  }, [refreshGroups]);
+  }, [refreshGroups, folderMode, selectedFolderIds, folders, refreshFolders]);
 
   return {
     permission,
     refreshPermission,
     requestPermission,
+    folders,
+    folderMode,
+    selectedFolderIds,
+    setFolderMode,
+    toggleFolder,
+    refreshFolders,
     videos,
     candidateGroups,
     totalCount,
