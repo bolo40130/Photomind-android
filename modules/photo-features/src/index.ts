@@ -18,7 +18,7 @@ type PhotoFeaturesNativeModule = {
   verifyTrashedAssets(assetIds: string[], mediaUris: string[], mediaKind: "photo" | "video"): Promise<{ resolved: boolean; assetIds: string[] }>;
   isSystemTrashAvailable(): boolean;
   hasDetachedExternalVolumes(): boolean;
-  getMediaPermissionStatus(mediaKind: "photo" | "video"): Promise<"granted" | "limited" | "denied">;
+  getMediaPermissionStatus(mediaKind: "photo" | "video"): "granted" | "limited" | "denied";
   openVideo(uri: string): Promise<boolean>;
 };
 
