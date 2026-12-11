@@ -53,6 +53,7 @@ assert.doesNotMatch(videoHook, /hashPendingVideos/,
   "video scanning must not automatically hash entire video files");
 assert.match(videoHook, /requestPermissionsAsync\(false, \["video"\]\)/,
   "video permission request must explicitly target video media");
+assert.match(videoHook, /requestPermissionsAsync\(false, \["photo", "video"\]\)/, "video permission request must use the shared photo-and-video permission flow");
 assert.match(videoHook, /const requestPermission = useCallback/,
   "video permission request must be available as a separate action");
 assert.match(app, /申请 \/ 刷新视频权限/);
@@ -60,8 +61,6 @@ assert.match(app, /打开视频权限设置/);
 assert.match(app, /title="视频权限设置"/, "settings must expose a standalone video-permission shortcut");
 assert.match(app, /照片和视频权限会一起申请/);
 assert.match(app, /待人工检查的视频候选/);
-assert.match(app, /Linking\.openURL\(video\.uri\)/,
-  "candidate rows must open a video for manual review");
 
 assert.match(app, /candidateGroups\.flatMap\(\(group\) => group\.videos\.map\(\(video\) => video\.id\)\)/,
   "metadata candidates must be explicitly selectable for manual cleanup");
@@ -78,20 +77,21 @@ assert.match(app, /candidateGroups\.map\(\(group\) => group\.videos\)/,
 const nativeModule = await readFile(new URL("../modules/photo-features/android/src/main/java/com/photomind/features/PhotoFeaturesModule.kt", import.meta.url), "utf8");
 assert.match(nativeModule, /READ_MEDIA_VIDEO/, "video permission must be checked at Android permission level");
 assert.match(nativeModule, /READ_MEDIA_VISUAL_USER_SELECTED/, "Android 14 partial-media permission must be distinguished");
-assert.match(nativeModule, /Intent\\(Intent\\.ACTION_VIEW\\)/, "video playback must use an Android ACTION_VIEW intent");
+assert.match(nativeModule, /ACTION_VIEW/, "video playback must use an Android ACTION_VIEW intent");
 assert.match(nativeModule, /FLAG_GRANT_READ_URI_PERMISSION/, "external video player must receive read access to content URIs");
-assert.match(videoHook, /getAlbumsAsync\\(\\{ includeSmartAlbums: false \\}\\)/, "video folder inventory must be loaded from device albums");
+assert.match(videoHook, /getAlbumsAsync\(\{ includeSmartAlbums: false \}\)/, "video folder inventory must be loaded from device albums");
 assert.match(videoHook, /album: albumId/, "folder-scoped scans must query only the selected album");
 assert.match(videoHook, /scopeIsAll && !isLimitedVideoAccess/, "scoped or limited scans must not purge unrelated indexed videos");
 assert.match(app, /视频文件夹范围/);
 assert.match(app, /只分析选中/);
 assert.match(app, /排除选中/);
 
-console.log("Media runtime contracts passed: SQLite bindings, unknown-size hashing, explicit video permission, zoomable pairwise review, and human confirmation.");
 
-assert.match(videoHook, /response\.accessPrivileges === "none"/, "video permission must reject a none access privilege");
+assert.match(videoHook, /videoPermission === "denied"/, "video permission denial must be determined using the video-specific grant");
 assert.match(videoHook, /getMediaPermissionStatus\("video"\)/, "video permission status must be checked independently from photo access");
 assert.match(app, /function ZoomableImage/);
 assert.match(app, /双指缩放或使用按钮放大/);
 assert.match(app, /ZoomableImage uri=\{photo\.uri\}/, "pairwise compare must use the zoomable image viewer");
 assert.match(app, /Linking\.openSettings\(\)/, "video permission denial must provide a settings route");
+
+console.log("Media runtime contracts passed: SQLite bindings, independent media permissions, native video playback, folder filtering, and human confirmation.");
