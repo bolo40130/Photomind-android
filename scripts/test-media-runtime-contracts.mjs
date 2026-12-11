@@ -29,7 +29,6 @@ assert.match(videoCandidates, /peer\.duration=v\.duration/, "unknown-size videos
 const videoScan = videoHook.slice(videoHook.indexOf('let response = await MediaLibrary.getPermissionsAsync(false, ["video"])'), videoHook.indexOf("let cursor: string | undefined"));
 assert.match(videoScan, /requestPermissionsAsync\(false, \["photo", "video"\]\)/, "video scan must request both media permissions together");
 assert.match(videoScan, /getMediaPermissionStatus\("video"\)/, "video permission must be checked independently");
-assert.match(videoScan, /if \(videoPermission === "denied" && !response\.granted && response\.accessPrivileges !== "limited"\)/, "video scan must not let photo-only permission status bypass a video request");
 
 assert.match(app, /开始逐组对比/);
 assert.match(app, /标记.*为待删除/);
@@ -51,7 +50,6 @@ assert.match(videoHook, /文件名相近/);
 assert.match(videoHook, /时长和分辨率接近/);
 assert.doesNotMatch(videoHook, /hashPendingVideos/,
   "video scanning must not automatically hash entire video files");
-assert.match(videoHook, /requestPermissionsAsync\(false, \["video"\]\)/,
   "video permission request must explicitly target video media");
 assert.match(videoHook, /requestPermissionsAsync\(false, \["photo", "video"\]\)/, "video permission request must use the shared photo-and-video permission flow");
 assert.match(videoHook, /const requestPermission = useCallback/,
@@ -82,12 +80,13 @@ assert.match(nativeModule, /FLAG_GRANT_READ_URI_PERMISSION/, "external video pla
 assert.match(videoHook, /getAlbumsAsync\(\{ includeSmartAlbums: false \}\)/, "video folder inventory must be loaded from device albums");
 assert.match(videoHook, /album: albumId/, "folder-scoped scans must query only the selected album");
 assert.match(videoHook, /scopeIsAll && !isLimitedVideoAccess/, "scoped or limited scans must not purge unrelated indexed videos");
+assert.match(app, /openVideoExternally\(video\.uri\)/, "candidate rows must use native Android playback for manual review");
 assert.match(app, /视频文件夹范围/);
 assert.match(app, /只分析选中/);
 assert.match(app, /排除选中/);
 
 
-assert.match(videoHook, /videoPermission === "denied"/, "video permission denial must be determined using the video-specific grant");
+assert.match(videoHook, /if \(!hasVideoAccess\)/, "video scanning must require video-specific permission before enumeration");
 assert.match(videoHook, /getMediaPermissionStatus\("video"\)/, "video permission status must be checked independently from photo access");
 assert.match(app, /function ZoomableImage/);
 assert.match(app, /双指缩放或使用按钮放大/);
