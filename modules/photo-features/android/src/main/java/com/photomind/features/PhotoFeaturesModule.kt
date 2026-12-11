@@ -1,6 +1,10 @@
 package com.photomind.features
 
+import android.Manifest
 import android.app.Activity
+import android.content.ClipData
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.ContentUris
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -35,6 +39,45 @@ class PhotoFeaturesModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("PhotoFeatures")
+
+    Function("getMediaPermissionStatus") { mediaKind: String ->
+      val context = appContext.reactContext
+        ?: throw IllegalStateException("PhotoMind Android context is unavailable.")
+      val fullPermission = when {
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> when (mediaKind) {
+          "photo" -> Manifest.permission.READ_MEDIA_IMAGES
+          "video" -> Manifest.permission.READ_MEDIA_VIDEO
+          else -> throw IllegalArgumentException("Unsupported media kind.")
+        }
+        else -> Manifest.permission.READ_EXTERNAL_STORAGE
+      }
+      when {
+        context.checkSelfPermission(fullPermission) == PackageManager.PERMISSION_GRANTED -> "granted"
+        Build.VERSION.SDK_INT >= 34 &&
+          context.checkSelfPermission("android.permission.READ_MEDIA_VISUAL_USER_SELECTED") == PackageManager.PERMISSION_GRANTED -> "limited"
+        else -> "denied"
+      }
+    }
+
+    AsyncFunction("openVideo") { uriString: String ->
+      val context = appContext.reactContext
+        ?: throw IllegalStateException("PhotoMind Android context is unavailable.")
+      val uri = Uri.parse(uriString)
+      if (uri.scheme != "content" && uri.scheme != "file") {
+        throw IllegalArgumentException("不支持的视频地址，请重新扫描后再试。")
+      }
+      val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+        setDataAndType(uri, "video/*")
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        clipData = ClipData.newUri(context.contentResolver, "PhotoMind video", uri)
+      }
+      val chooser = Intent.createChooser(viewIntent, "选择视频播放器").apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        clipData = viewIntent.clipData
+      }
+      context.startActivity(chooser)
+      true
+    }
 
     Function("isSystemTrashAvailable") {
       Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
