@@ -27,7 +27,7 @@ assert.match(videoCandidates, /COALESCE\(v\.file_size,0\)/, "unknown-size videos
 assert.match(videoCandidates, /peer\.duration=v\.duration/, "unknown-size videos must use matching metadata as a safe prefilter");
 
 const videoScan = videoHook.slice(videoHook.indexOf("const current = await MediaLibrary.getPermissionsAsync"), videoHook.indexOf("let cursor: string | undefined"));
-assert.match(videoScan, /if \(!current\.granted\)\s*\{\s*response = await MediaLibrary\.requestPermissionsAsync\(false, \["video"\]\);/);
+assert.match(videoScan, /requestPermissionsAsync\(false, \["photo", "video"\]\)/, "video scan must request both media permissions together");
 assert.match(videoScan, /if \(!response\.granted \|\| response\.accessPrivileges === "none"\)/);
 assert.doesNotMatch(videoScan, /response\.accessPrivileges !== "limited"/, "limited photo access must not grant video access");
 
@@ -74,10 +74,23 @@ assert.match(app, /并未经过内容哈希验证/,
 assert.match(app, /candidateGroups\.map\(\(group\) => group\.videos\)/,
   "cleanup must preserve at least one video in each metadata candidate group");
 
+
+const nativeModule = await readFile(new URL("../modules/photo-features/android/src/main/java/com/photomind/features/PhotoFeaturesModule.kt", import.meta.url), "utf8");
+assert.match(nativeModule, /READ_MEDIA_VIDEO/, "video permission must be checked at Android permission level");
+assert.match(nativeModule, /READ_MEDIA_VISUAL_USER_SELECTED/, "Android 14 partial-media permission must be distinguished");
+assert.match(nativeModule, /Intent\\(Intent\\.ACTION_VIEW\\)/, "video playback must use an Android ACTION_VIEW intent");
+assert.match(nativeModule, /FLAG_GRANT_READ_URI_PERMISSION/, "external video player must receive read access to content URIs");
+assert.match(videoHook, /getAlbumsAsync\\(\\{ includeSmartAlbums: false \\}\\)/, "video folder inventory must be loaded from device albums");
+assert.match(videoHook, /album: albumId/, "folder-scoped scans must query only the selected album");
+assert.match(videoHook, /scopeIsAll && !isLimitedVideoAccess/, "scoped or limited scans must not purge unrelated indexed videos");
+assert.match(app, /视频文件夹范围/);
+assert.match(app, /只分析选中/);
+assert.match(app, /排除选中/);
+
 console.log("Media runtime contracts passed: SQLite bindings, unknown-size hashing, explicit video permission, zoomable pairwise review, and human confirmation.");
 
 assert.match(videoHook, /response\.accessPrivileges === "none"/, "video permission must reject a none access privilege");
-assert.match(videoHook, /response\.accessPrivileges === "limited" \? "limited" : "granted"/, "limited video access must be shown honestly");
+assert.match(videoHook, /getMediaPermissionStatus\("video"\)/, "video permission status must be checked independently from photo access");
 assert.match(app, /function ZoomableImage/);
 assert.match(app, /双指缩放或使用按钮放大/);
 assert.match(app, /ZoomableImage uri=\{photo\.uri\}/, "pairwise compare must use the zoomable image viewer");
