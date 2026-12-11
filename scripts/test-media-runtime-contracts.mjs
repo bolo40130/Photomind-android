@@ -28,8 +28,8 @@ assert.match(videoCandidates, /peer\.duration=v\.duration/, "unknown-size videos
 
 const videoScan = videoHook.slice(videoHook.indexOf("const current = await MediaLibrary.getPermissionsAsync"), videoHook.indexOf("let cursor: string | undefined"));
 assert.match(videoScan, /requestPermissionsAsync\(false, \["photo", "video"\]\)/, "video scan must request both media permissions together");
-assert.match(videoScan, /if \(!response\.granted \|\| response\.accessPrivileges === "none"\)/);
-assert.doesNotMatch(videoScan, /response\.accessPrivileges !== "limited"/, "limited photo access must not grant video access");
+assert.match(videoScan, /getMediaPermissionStatus\("video"\)/, "video permission must be checked independently");
+assert.doesNotMatch(videoScan, /response\.accessPrivileges !== "limited"/, "photo-only permission metadata must not be used as proof of full video access");
 
 assert.match(app, /开始逐组对比/);
 assert.match(app, /标记.*为待删除/);
@@ -58,7 +58,7 @@ assert.match(videoHook, /const requestPermission = useCallback/,
 assert.match(app, /申请 \/ 刷新视频权限/);
 assert.match(app, /打开视频权限设置/);
 assert.match(app, /title="视频权限设置"/, "settings must expose a standalone video-permission shortcut");
-assert.match(app, /照片已授权不代表视频已授权/);
+assert.match(app, /照片和视频权限会一起申请/);
 assert.match(app, /待人工检查的视频候选/);
 assert.match(app, /Linking\.openURL\(video\.uri\)/,
   "candidate rows must open a video for manual review");
