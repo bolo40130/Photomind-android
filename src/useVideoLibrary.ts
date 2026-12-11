@@ -339,13 +339,15 @@ export function useVideoLibrary() {
       }
       const isLimitedVideoAccess = videoPermission === "limited";
       setPermission(isLimitedVideoAccess ? "limited" : "granted");
-      try { await refreshFolders(); } catch { /* the current scan can still use the system-wide video query */ }
+      let availableFolders = folders;
+      try { availableFolders = await refreshFolders(); } catch { /* the current scan can still use the system-wide video query */ }
 
       const scopeIsAll = folderMode === "all";
+      const availableIds = new Set(availableFolders.map((folder) => folder.id));
       const chosenFolderIds = folderMode === "include"
-        ? selectedFolderIds
+        ? selectedFolderIds.filter((id) => availableIds.has(id))
         : folderMode === "exclude"
-          ? folders.map((folder) => folder.id).filter((id) => !selectedFolderIds.includes(id))
+          ? availableFolders.map((folder) => folder.id).filter((id) => !selectedFolderIds.includes(id))
           : [];
       if (!scopeIsAll && chosenFolderIds.length === 0) {
         setError(folderMode === "include"
@@ -354,7 +356,7 @@ export function useVideoLibrary() {
         return;
       }
       const scanAlbums: Array<string | null> = scopeIsAll ? [null] : chosenFolderIds;
-      const plannedCount = scopeIsAll ? null : folders
+      const plannedCount = scopeIsAll ? null : availableFolders
         .filter((folder) => chosenFolderIds.includes(folder.id))
         .reduce((sum, folder) => sum + folder.videoCount, 0);
       setTotalCount(plannedCount);
@@ -437,7 +439,7 @@ export function useVideoLibrary() {
         if (scanRun.current !== runId) break;
         count += batch.length;
         setScannedCount(count);
-        setTotalCount(page.totalCount);
+        setTotalCount(scopeIsAll ? page.totalCount : plannedCount);
         if (page.hasNextPage && page.assets.length > 0) {
           cursor = page.endCursor;
         } else {
