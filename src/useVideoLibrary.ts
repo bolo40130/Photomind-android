@@ -179,13 +179,16 @@ export function useVideoLibrary() {
             setSelectedFolderIds(parsed.ids.filter((id) => typeof id === "string"));
           }
         }
-        if (active) await refreshFolders();
+        if (active) {
+          const status = await refreshPermission();
+          if (status !== "denied") await refreshFolders();
+        }
       } catch {
         // Permission may not yet be granted; the folder panel exposes a refresh action.
       }
     })();
     return () => { active = false; };
-  }, [refreshFolders]);
+  }, [refreshFolders, refreshPermission]);
 
   const refreshGroups = useCallback(async (scanId: string) => {
     const [groups, indexedVideos] = await Promise.all([getExactDuplicateVideoGroups(scanId), getVideoMetadataCandidates(scanId)]);
@@ -346,7 +349,7 @@ export function useVideoLibrary() {
           : "系统未授予视频访问权限。请打开 Android 设置 → 应用 → PhotoMind → 权限，检查“视频”访问。");
         return;
       }
-      const isLimitedVideoAccess = videoPermission === "limited" || response.accessPrivileges === "limited";
+      const isLimitedVideoAccess = videoPermission !== "granted" && response.granted && (videoPermission === "limited" || response.accessPrivileges === "limited");
       setPermission(isLimitedVideoAccess ? "limited" : "granted");
       let availableFolders = folders;
       try { availableFolders = await refreshFolders(); } catch { /* the current scan can still use the system-wide video query */ }
