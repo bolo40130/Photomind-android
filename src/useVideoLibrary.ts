@@ -99,12 +99,12 @@ export function useVideoLibrary() {
 
 
   const refreshPermission = useCallback(async () => {
-    const [current, nativeStatus] = await Promise.all([
-      MediaLibrary.getPermissionsAsync(false, ["photo", "video"]),
+    const [videoResponse, nativeStatus] = await Promise.all([
+      MediaLibrary.getPermissionsAsync(false, ["video"]),
       getMediaPermissionStatus("video")
     ]);
     const next = nativeStatus === "granted" ? "granted"
-      : nativeStatus === "limited" || current.accessPrivileges === "limited" ? "limited" : "denied";
+      : videoResponse.accessPrivileges === "limited" || (nativeStatus === "limited" && videoResponse.granted) ? "limited" : "denied";
     setPermission(next);
     return next;
   }, []);
@@ -145,17 +145,20 @@ export function useVideoLibrary() {
   }, [folderMode, persistFolderPreferences, selectedFolderIds]);
 
   const requestPermission = useCallback(async () => {
-    const [current, nativeStatus] = await Promise.all([
-      MediaLibrary.getPermissionsAsync(false, ["photo", "video"]),
+    const [videoCurrent, nativeStatus] = await Promise.all([
+      MediaLibrary.getPermissionsAsync(false, ["video"]),
       getMediaPermissionStatus("video")
     ]);
-    let response = current;
-    if (nativeStatus === "denied" && current.accessPrivileges !== "limited") {
+    let response = videoCurrent;
+    if (nativeStatus === "denied" && !videoCurrent.granted && videoCurrent.accessPrivileges !== "limited") {
       response = await MediaLibrary.requestPermissionsAsync(false, ["photo", "video"]);
     }
-    const refreshedStatus = await getMediaPermissionStatus("video");
+    const [videoResponse, refreshedStatus] = await Promise.all([
+      MediaLibrary.getPermissionsAsync(false, ["video"]),
+      getMediaPermissionStatus("video")
+    ]);
     const next = refreshedStatus === "granted" ? "granted"
-      : refreshedStatus === "limited" || response.accessPrivileges === "limited" ? "limited" : "denied";
+      : videoResponse.accessPrivileges === "limited" || (refreshedStatus === "limited" && videoResponse.granted) ? "limited" : "denied";
     setPermission(next);
     if (next !== "denied") {
       try { await refreshFolders(); } catch { /* folder list can be refreshed from its own action */ }
@@ -322,22 +325,24 @@ export function useVideoLibrary() {
       // a partially written scan instead of mistaking it for a completed one.
       if (scanRun.current !== runId) return;
 
-      const current = await MediaLibrary.getPermissionsAsync(false, ["photo", "video"]);
-      let response = current;
+      let response = await MediaLibrary.getPermissionsAsync(false, ["video"]);
       let videoPermission = await getMediaPermissionStatus("video");
-      if (videoPermission === "denied" && current.accessPrivileges !== "limited") {
-        response = await MediaLibrary.requestPermissionsAsync(false, ["photo", "video"]);
+      // A limited photo grant must not suppress the video-specific permission request.
+      if (videoPermission === "denied" && !response.granted && response.accessPrivileges !== "limited") {
+        await MediaLibrary.requestPermissionsAsync(false, ["photo", "video"]);
+        response = await MediaLibrary.getPermissionsAsync(false, ["video"]);
         videoPermission = await getMediaPermissionStatus("video");
       }
       if (scanRun.current !== runId) return;
-      if (videoPermission === "denied" && response.accessPrivileges !== "limited") {
+      if (videoPermission === "denied" && !response.granted && response.accessPrivileges !== "limited") {
         setPermission("denied");
         setError(response.canAskAgain
-          ? "尚未获得视频访问权限。请在系统弹窗中同时允许照片和视频访问。"
+          ? "尚未获得视频访问权限。请在系统弹窗中允许视频访问；照片权限不会代替视频权限。"
           : "系统未授予视频访问权限。请打开 Android 设置 → 应用 → PhotoMind → 权限，检查“视频”访问。");
         return;
       }
-      const isLimitedVideoAccess = videoPermission === "limited";
+      const isLimitedVideoAccess = response.accessPrivileges === "limited" ||
+        (videoPermission === "limited" && response.granted);
       setPermission(isLimitedVideoAccess ? "limited" : "granted");
       let availableFolders = folders;
       try { availableFolders = await refreshFolders(); } catch { /* the current scan can still use the system-wide video query */ }
