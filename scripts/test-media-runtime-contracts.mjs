@@ -26,10 +26,10 @@ const videoCandidates = database.slice(
 assert.match(videoCandidates, /COALESCE\(v\.file_size,0\)/, "unknown-size videos must remain eligible for SHA-256");
 assert.match(videoCandidates, /peer\.duration=v\.duration/, "unknown-size videos must use matching metadata as a safe prefilter");
 
-const videoScan = videoHook.slice(videoHook.indexOf("const current = await MediaLibrary.getPermissionsAsync"), videoHook.indexOf("let cursor: string | undefined"));
+const videoScan = videoHook.slice(videoHook.indexOf('let response = await MediaLibrary.getPermissionsAsync(false, ["video"])'), videoHook.indexOf("let cursor: string | undefined"));
 assert.match(videoScan, /requestPermissionsAsync\(false, \["photo", "video"\]\)/, "video scan must request both media permissions together");
 assert.match(videoScan, /getMediaPermissionStatus\("video"\)/, "video permission must be checked independently");
-assert.doesNotMatch(videoScan, /response\.accessPrivileges !== "limited"/, "photo-only permission metadata must not be used as proof of full video access");
+assert.match(videoScan, /if \(videoPermission === "denied" && !response\.granted && response\.accessPrivileges !== "limited"\)/, "video scan must not let photo-only permission status bypass a video request");
 
 assert.match(app, /开始逐组对比/);
 assert.match(app, /标记.*为待删除/);
