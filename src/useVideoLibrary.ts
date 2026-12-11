@@ -104,7 +104,7 @@ export function useVideoLibrary() {
       getMediaPermissionStatus("video")
     ]);
     const next = nativeStatus === "granted" ? "granted"
-      : videoResponse.accessPrivileges === "limited" || (nativeStatus === "limited" && videoResponse.granted) ? "limited" : "denied";
+      : videoResponse.granted && (videoResponse.accessPrivileges === "limited" || nativeStatus === "limited") ? "limited" : "denied";
     setPermission(next);
     return next;
   }, []);
@@ -149,7 +149,9 @@ export function useVideoLibrary() {
       MediaLibrary.getPermissionsAsync(false, ["video"]),
       getMediaPermissionStatus("video")
     ]);
-    if (nativeStatus === "denied" && !videoCurrent.granted && videoCurrent.accessPrivileges !== "limited") {
+    const currentHasVideoAccess = nativeStatus === "granted" ||
+      (videoCurrent.granted && (videoCurrent.accessPrivileges === "limited" || nativeStatus === "limited"));
+    if (!currentHasVideoAccess) {
       await MediaLibrary.requestPermissionsAsync(false, ["photo", "video"]);
     }
     const [videoResponse, refreshedStatus] = await Promise.all([
@@ -157,7 +159,7 @@ export function useVideoLibrary() {
       getMediaPermissionStatus("video")
     ]);
     const next = refreshedStatus === "granted" ? "granted"
-      : videoResponse.accessPrivileges === "limited" || (refreshedStatus === "limited" && videoResponse.granted) ? "limited" : "denied";
+      : videoResponse.granted && (videoResponse.accessPrivileges === "limited" || refreshedStatus === "limited") ? "limited" : "denied";
     setPermission(next);
     if (next !== "denied") {
       try { await refreshFolders(); } catch { /* folder list can be refreshed from its own action */ }
@@ -326,22 +328,25 @@ export function useVideoLibrary() {
 
       let response = await MediaLibrary.getPermissionsAsync(false, ["video"]);
       let videoPermission = await getMediaPermissionStatus("video");
-      // A limited photo grant must not suppress the video-specific permission request.
-      if (videoPermission === "denied" && !response.granted && response.accessPrivileges !== "limited") {
+      let hasVideoAccess = videoPermission === "granted" ||
+        (response.granted && (response.accessPrivileges === "limited" || videoPermission === "limited"));
+      // A photo-only partial grant must never suppress the video-specific request.
+      if (!hasVideoAccess) {
         await MediaLibrary.requestPermissionsAsync(false, ["photo", "video"]);
         response = await MediaLibrary.getPermissionsAsync(false, ["video"]);
         videoPermission = await getMediaPermissionStatus("video");
+        hasVideoAccess = videoPermission === "granted" ||
+          (response.granted && (response.accessPrivileges === "limited" || videoPermission === "limited"));
       }
       if (scanRun.current !== runId) return;
-      if (videoPermission === "denied" && !response.granted && response.accessPrivileges !== "limited") {
+      if (!hasVideoAccess) {
         setPermission("denied");
         setError(response.canAskAgain
           ? "尚未获得视频访问权限。请在系统弹窗中允许视频访问；照片权限不会代替视频权限。"
           : "系统未授予视频访问权限。请打开 Android 设置 → 应用 → PhotoMind → 权限，检查“视频”访问。");
         return;
       }
-      const isLimitedVideoAccess = response.accessPrivileges === "limited" ||
-        (videoPermission === "limited" && response.granted);
+      const isLimitedVideoAccess = videoPermission === "limited" || response.accessPrivileges === "limited";
       setPermission(isLimitedVideoAccess ? "limited" : "granted");
       let availableFolders = folders;
       try { availableFolders = await refreshFolders(); } catch { /* the current scan can still use the system-wide video query */ }
