@@ -552,6 +552,24 @@ export async function setAppSetting(key: "home_recent_photos" | "video_thumbnail
   );
 }
 
+export async function getAppSettingText(key: "video_folder_filter"): Promise<string | null> {
+  const db = await getDatabase();
+  const row = await db.getFirstAsync<{ setting_value: string }>(
+    "SELECT setting_value FROM app_settings WHERE setting_key=?",
+    key
+  );
+  return row?.setting_value ?? null;
+}
+
+export async function setAppSettingText(key: "video_folder_filter", value: string): Promise<void> {
+  const db = await getDatabase();
+  await db.runAsync(
+    "INSERT INTO app_settings(setting_key,setting_value) VALUES(?,?) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value",
+    key,
+    value
+  );
+}
+
 export async function setPendingPhotoHashScanId(scanId: string) {
   const db = await getDatabase();
   await db.runAsync(
