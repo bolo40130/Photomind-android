@@ -18,6 +18,8 @@ type PhotoFeaturesNativeModule = {
   verifyTrashedAssets(assetIds: string[], mediaUris: string[], mediaKind: "photo" | "video"): Promise<{ resolved: boolean; assetIds: string[] }>;
   isSystemTrashAvailable(): boolean;
   hasDetachedExternalVolumes(): boolean;
+  getMediaPermissionStatus(mediaKind: "photo" | "video"): Promise<"granted" | "limited" | "denied">;
+  openVideo(uri: string): Promise<boolean>;
 };
 
 let nativeModule: PhotoFeaturesNativeModule | null = null;
@@ -25,6 +27,16 @@ try {
   nativeModule = requireNativeModule<PhotoFeaturesNativeModule>("PhotoFeatures");
 } catch {
   // Expo Go and older installed builds do not include this app-specific native module.
+}
+
+export async function getMediaPermissionStatus(mediaKind: "photo" | "video"): Promise<"granted" | "limited" | "denied"> {
+  if (!nativeModule) return "denied";
+  return nativeModule.getMediaPermissionStatus(mediaKind);
+}
+
+export async function openVideoExternally(uri: string): Promise<boolean> {
+  if (!uri || !nativeModule) throw new Error("当前安装包未包含视频播放模块，请安装新版 APK。");
+  return nativeModule.openVideo(uri);
 }
 
 export function isPerceptualHashAvailable() {
