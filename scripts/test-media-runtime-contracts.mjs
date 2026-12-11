@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 const database = await readFile(new URL("../src/photoDatabase.ts", import.meta.url), "utf8");
 const videoHook = await readFile(new URL("../src/useVideoLibrary.ts", import.meta.url), "utf8");
 const app = await readFile(new URL("../App.tsx", import.meta.url), "utf8");
+const photoHook = await readFile(new URL("../src/usePhotoLibrary.ts", import.meta.url), "utf8");
 
 const perceptualStart = database.indexOf("export async function getUnhashedPerceptualPhotos");
 const perceptualEnd = database.indexOf("export async function savePerceptualHash", perceptualStart);
@@ -50,7 +51,6 @@ assert.match(videoHook, /文件名相近/);
 assert.match(videoHook, /时长和分辨率接近/);
 assert.doesNotMatch(videoHook, /hashPendingVideos/,
   "video scanning must not automatically hash entire video files");
-  "video permission request must explicitly target video media");
 assert.match(videoHook, /requestPermissionsAsync\(false, \["photo", "video"\]\)/, "video permission request must use the shared photo-and-video permission flow");
 assert.match(videoHook, /const requestPermission = useCallback/,
   "video permission request must be available as a separate action");
@@ -87,6 +87,7 @@ assert.match(app, /排除选中/);
 
 
 assert.match(videoHook, /if \(!hasVideoAccess\)/, "video scanning must require video-specific permission before enumeration");
+assert.match(photoHook, /requestPermissionsAsync\(false, \["photo", "video"\]\)/, "first photo scan must request both media types when either is missing");
 assert.match(videoHook, /getMediaPermissionStatus\("video"\)/, "video permission status must be checked independently from photo access");
 assert.match(app, /function ZoomableImage/);
 assert.match(app, /双指缩放或使用按钮放大/);
