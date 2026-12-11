@@ -30,7 +30,7 @@ import {
   setLastCompletedScanId,
   type MetadataCandidateGroup
 } from "./photoDatabase";
-import { computePerceptualHash, computeSha256, getPhotoFileSize, hasDetachedExternalVolumes, isPerceptualHashAvailable, isSha256Available } from "../modules/photo-features/src";
+import { computePerceptualHash, computeSha256, getPhotoFileSize, getMediaPermissionStatus, hasDetachedExternalVolumes, isPerceptualHashAvailable, isSha256Available } from "../modules/photo-features/src";
 import { buildPerceptualGroups, type PerceptualCandidateGroup, type PerceptualPhoto } from "./perceptualGroups";
 import { recoverPendingTrashOperations } from "./trashRecovery";
 
@@ -230,19 +230,23 @@ export function usePhotoLibrary() {
     try {
       await recoverPendingTrashOperations();
       if (scanRun.current !== runId) return;
-      const current = await MediaLibrary.getPermissionsAsync(false, ["photo"]);
+      // Request both media types together so Android 14+ shows one consistent
+      // permission flow instead of leaving video access silently unrequested.
+      const current = await MediaLibrary.getPermissionsAsync(false, ["photo", "video"]);
       let response = current;
       if (!current.granted && current.accessPrivileges !== "limited") {
-        response = await MediaLibrary.requestPermissionsAsync(false, ["photo"]);
+        response = await MediaLibrary.requestPermissionsAsync(false, ["photo", "video"]);
       }
       if (scanRun.current !== runId) return;
-      if (!response.granted && response.accessPrivileges !== "limited") {
+      const photoPermission = await getMediaPermissionStatus("photo");
+      const hasPhotoAccess = photoPermission !== "denied" || response.accessPrivileges === "limited";
+      if (!hasPhotoAccess) {
         setPermission("denied");
-        setError("需要照片访问权限才能读取相册。你可以在系统设置中允许访问。");
+        setError("需要照片访问权限才能读取相册。请在系统弹窗中允许照片访问。");
         return;
       }
 
-      setPermission(response.accessPrivileges === "limited" ? "limited" : "granted");
+      setPermission(photoPermission === "limited" || (photoPermission === "denied" && response.accessPrivileges === "limited") ? "limited" : "granted");
 
       const interrupted = await getInterruptedScan();
       if (scanRun.current !== runId) return;
