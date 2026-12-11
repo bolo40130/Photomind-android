@@ -718,7 +718,7 @@ function VideoDuplicatePage({videoCount, scanComplete, groups, candidateGroups, 
         {foldersExpanded?<View style={{marginTop:10}}>
           <View style={{flexDirection:"row",gap:6}}>
             {([{id:"all",label:"全部"},{id:"include",label:"只分析选中"},{id:"exclude",label:"排除选中"}] as const).map((option)=><Pressable key={option.id} onPress={()=>onSetFolderMode(option.id)} style={{flex:1,paddingVertical:9,paddingHorizontal:5,borderRadius:10,backgroundColor:folderMode===option.id?c.brandSoft:c.surface,borderWidth:1,borderColor:folderMode===option.id?c.brand:c.line}}>
-              <Text style={{fontSize:11,fontWeight:"700",textAlign:"center",color:folderMode===option.id?c.brand:c.text}}>{option.label}</Text>
+              <Text style={{fontSize:11,fontWeight:"700",textAlign:"center",color:folderMode===option.id?c.brand:c.ink}}>{option.label}</Text>
             </Pressable>)}
           </View>
           <View style={{flexDirection:"row",justifyContent:"space-between",alignItems:"center",marginTop:12,marginBottom:4}}>
