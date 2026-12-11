@@ -149,9 +149,8 @@ export function useVideoLibrary() {
       MediaLibrary.getPermissionsAsync(false, ["video"]),
       getMediaPermissionStatus("video")
     ]);
-    let response = videoCurrent;
     if (nativeStatus === "denied" && !videoCurrent.granted && videoCurrent.accessPrivileges !== "limited") {
-      response = await MediaLibrary.requestPermissionsAsync(false, ["photo", "video"]);
+      await MediaLibrary.requestPermissionsAsync(false, ["photo", "video"]);
     }
     const [videoResponse, refreshedStatus] = await Promise.all([
       MediaLibrary.getPermissionsAsync(false, ["video"]),
