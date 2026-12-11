@@ -236,7 +236,15 @@ export function usePhotoLibrary() {
       let photoPermission = await getMediaPermissionStatus("photo");
       let hasPhotoAccess = photoPermission === "granted" ||
         (response.granted && (response.accessPrivileges === "limited" || photoPermission === "limited"));
-      if (!hasPhotoAccess) {
+      const [videoResponse, videoPermission] = await Promise.all([
+        MediaLibrary.getPermissionsAsync(false, ["video"]),
+        getMediaPermissionStatus("video")
+      ]);
+      const hasVideoAccess = videoPermission === "granted" ||
+        (videoResponse.granted && (videoResponse.accessPrivileges === "limited" || videoPermission === "limited"));
+      // The first media scan asks for both types together, avoiding a second
+      // permission round-trip when the user later opens the video section.
+      if (!hasPhotoAccess || !hasVideoAccess) {
         await MediaLibrary.requestPermissionsAsync(false, ["photo", "video"]);
         response = await MediaLibrary.getPermissionsAsync(false, ["photo"]);
         photoPermission = await getMediaPermissionStatus("photo");
