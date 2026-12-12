@@ -62,14 +62,12 @@ class PhotoFeaturesModule : Module() {
     AsyncFunction("openVideo") { uriString: String ->
       val context = appContext.reactContext
         ?: throw IllegalStateException("PhotoMind Android context is unavailable.")
-      val uri = Uri.parse(uriString)
-      if (uri.scheme != "content" && uri.scheme != "file") {
-        throw IllegalArgumentException("不支持的视频地址，请重新扫描后再试。")
-      }
+      val sourceUri = Uri.parse(uriString)
+      val playbackUri = resolveVideoPlaybackUri(context, sourceUri)
       val viewIntent = Intent(Intent.ACTION_VIEW).apply {
-        setDataAndType(uri, "video/*")
+        setDataAndType(playbackUri, "video/*")
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        clipData = ClipData.newUri(context.contentResolver, "PhotoMind video", uri)
+        clipData = ClipData.newUri(context.contentResolver, "PhotoMind video", playbackUri)
       }
       val chooser = Intent.createChooser(viewIntent, "选择视频播放器").apply {
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -458,6 +456,46 @@ class PhotoFeaturesModule : Module() {
       mapOf("status" to status, "count" to confirmedIds.size, "assetIds" to confirmedIds)
     } catch (_: Throwable) {
       mapOf("status" to "unverified", "count" to 0, "assetIds" to emptyList<String>())
+    }
+  }
+
+  /**
+   * Android forbids sharing file:// URIs with another application. Expo MediaLibrary
+   * can return file:// paths on some devices, so resolve that path back to its
+   * volume-scoped MediaStore content URI before creating the chooser intent.
+   */
+  private fun resolveVideoPlaybackUri(context: android.content.Context, sourceUri: Uri): Uri {
+    return when (sourceUri.scheme) {
+      "content" -> sourceUri
+      "file" -> {
+        if (!sourceUri.authority.isNullOrEmpty()) {
+          throw IllegalArgumentException("视频文件地址无效，请重新扫描后再试。")
+        }
+        val filePath = sourceUri.path?.takeIf { it.startsWith("/") }
+          ?: throw IllegalArgumentException("视频文件路径无效，请重新扫描后再试。")
+        val matches = mutableListOf<Uri>()
+        MediaStore.getExternalVolumeNames(context).forEach { volume ->
+          val collection = MediaStore.Video.Media.getContentUri(volume)
+          context.contentResolver.query(
+            collection,
+            arrayOf(MediaStore.MediaColumns._ID),
+            "${MediaStore.MediaColumns.DATA}=?",
+            arrayOf(filePath),
+            null
+          )?.use { cursor ->
+            val idColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
+            while (cursor.moveToNext()) {
+              matches.add(ContentUris.withAppendedId(collection, cursor.getLong(idColumn)))
+            }
+          } ?: throw IllegalStateException("无法读取视频媒体索引，请检查存储权限后重试。")
+        }
+        when (matches.size) {
+          1 -> matches.single()
+          0 -> throw IllegalStateException("无法在 Android 媒体库中定位该视频。请重新扫描后再试。")
+          else -> throw IllegalStateException("该视频对应多个媒体索引，已停止打开以避免选错文件。")
+        }
+      }
+      else -> throw IllegalArgumentException("不支持的视频地址，请重新扫描后再试。")
     }
   }
 
