@@ -77,6 +77,11 @@ assert.match(nativeModule, /READ_MEDIA_VIDEO/, "video permission must be checked
 assert.match(nativeModule, /READ_MEDIA_VISUAL_USER_SELECTED/, "Android 14 partial-media permission must be distinguished");
 assert.match(nativeModule, /ACTION_VIEW/, "video playback must use an Android ACTION_VIEW intent");
 assert.match(nativeModule, /FLAG_GRANT_READ_URI_PERMISSION/, "external video player must receive read access to content URIs");
+assert.match(nativeModule, /resolveVideoPlaybackUri\(context, sourceUri\)/, "video playback must normalize Expo file URIs before sharing");
+assert.match(nativeModule, /MediaStore\.Video\.Media\.getContentUri\(volume\)/, "file video paths must resolve through volume-scoped MediaStore collections");
+assert.match(nativeModule, /MediaStore\.MediaColumns\.DATA/, "file video path lookup must match the MediaStore path");
+assert.match(nativeModule, /ClipData\.newUri\(context\.contentResolver, "PhotoMind video", playbackUri\)/, "ClipData must receive only the normalized playback URI");
+assert.doesNotMatch(nativeModule, /ClipData\.newUri\(context\.contentResolver, "PhotoMind video", uri\)/, "raw file URI must never be exposed through ClipData");
 assert.match(videoHook, /getAlbumsAsync\(\{ includeSmartAlbums: false \}\)/, "video folder inventory must be loaded from device albums");
 assert.match(videoHook, /album: albumId/, "folder-scoped scans must query only the selected album");
 assert.match(videoHook, /scopeIsAll && !isLimitedVideoAccess/, "scoped or limited scans must not purge unrelated indexed videos");
